@@ -28,7 +28,9 @@ document.addEventListener('DOMContentLoaded', async function () {
         'notary',
         'agency-commission',
         'contribution',
-        'loanDuration'
+        'workCost',
+        'loanDuration',
+        'deferralMonths'
     ];
     aprInputs.forEach(id => {
         const el = document.getElementById(id);

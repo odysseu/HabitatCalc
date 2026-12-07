@@ -91,12 +91,18 @@ export async function generateReport() {
         price, notary, appreciationRate, agencyCommission, contribution,
         interestRate, loanDuration, insuranceRate, fictitiousRent,
         buyHousingTax, rentingHousingTax, propertyTax, fictitiousRentRate,
-        propertyTaxRate, coOwnershipFees, fileFees, maxDuration, rentingPropertyTaxRate
+        propertyTaxRate, coOwnershipFees, fileFees, maxDuration, rentingPropertyTaxRate,
+        workCost, deferralMonths
     } = getReportFormValues();
 
-    const { notaryFees, agencyCommissionFees, purchaseTotal, borrowedAmount } = calculatePurchaseTotals(price, notary, agencyCommission, fileFees, contribution);
-    const monthlyPayment = calculateMonthlyPayment(borrowedAmount, loanDuration, interestRate, insuranceRate);
-    const loanTotalCost = monthlyPayment * loanDuration * 12;
+    const { notaryFees, agencyCommissionFees, purchaseTotal, borrowedAmount } = calculatePurchaseTotals(price, notary, agencyCommission, fileFees, contribution, workCost);
+    // With a total deferral, interest is capitalized during the deferral months,
+    // then the payment is recalculated over the remaining duration
+    const totalLoanMonths = loanDuration * 12;
+    const effectiveLoanMonths = Math.max(0, totalLoanMonths - deferralMonths);
+    const capitalizedBorrowedAmount = borrowedAmount * Math.pow(1 + interestRate / 12, deferralMonths);
+    const monthlyPayment = calculateMonthlyPayment(capitalizedBorrowedAmount, effectiveLoanMonths / 12, interestRate, insuranceRate);
+    const loanTotalCost = monthlyPayment * effectiveLoanMonths;
     const totalInterestCost = loanTotalCost - borrowedAmount;
     const cumulIncomes = extractIncomes();
     const cumulMonthlyIncomes = cumulIncomes / 12;
@@ -113,8 +119,10 @@ export async function generateReport() {
         agencyCommissionRate: safe(agencyCommission),
         fileFees: safe(fileFees),
         contribution: safe(contribution),
+        workCost: safe(workCost),
         annualInterestRate: safe(interestRate),
         loanDurationYears: safe(loanDuration),
+        deferralMonths: Math.max(0, Math.round(safe(deferralMonths))),
         annualInsuranceRate: safe(insuranceRate),
         annualPropertyTax: safe(propertyTax),
         annualPropertyTaxRate: safe(propertyTaxRate),
@@ -167,6 +175,7 @@ export async function generateReport() {
             { label: translations.reportPrice, value: `<strong>${price.toFixed(2)}\u00A0€</strong>` },
             { label: translations.reportNotaryFees, value: `<strong>${notaryFees.toFixed(2)}\u00A0€</strong>` },
             { label: translations.reportAgencyCommission, value: `<strong>${agencyCommissionFees.toFixed(2)}\u00A0€</strong>` },
+            { label: translations.reportWorkCost, value: `<strong>${workCost.toFixed(2)}\u00A0€</strong>` },
             { label: translations.reportPurchaseTotal, value: `<strong>${purchaseTotal.toFixed(2)}\u00A0€</strong>` },
             { label: translations.reportCoOwnership, value: `<strong>${coOwnershipFees.toFixed(2)}\u00A0€</strong>` },
             { label: translations.reportBuyHousingTax, value: `<strong>${buyHousingTax.toFixed(2)}\u00A0€</strong>` },
@@ -184,6 +193,7 @@ export async function generateReport() {
             { label: translations.reportInsuranceRate, value: `${(insuranceRate * 100).toFixed(2)}\u00A0%` },
             { label: translations.reportInterestRate, value: `${(interestRate * 100).toFixed(2)}\u00A0%` },
             { label: translations.reportAPR, value: `${APR.toFixed(2)}\u00A0%` },
+            { label: translations.reportDeferralMonths, value: `${deferralMonths}` },
             { label: translations.reportMonthlyPayment, value: `<strong>${monthlyPayment.toFixed(2)}\u00A0€</strong>` },
             { label: translations.reportTotalInterests, value: `<strong>${totalInterestCost.toFixed(2)}\u00A0€</strong>` },
             { label: translations.reportLoanTotalCost, value: `<strong>${loanTotalCost.toFixed(2)}\u00A0€</strong>` }
@@ -394,11 +404,15 @@ export async function downloadPDF() {
         price, notary, appreciationRate, agencyCommission, contribution,
         interestRate, loanDuration, insuranceRate, fictitiousRent,
         buyHousingTax, rentingHousingTax, propertyTax, fictitiousRentRate,
-        propertyTaxRate, coOwnershipFees, fileFees, maxDuration, rentingPropertyTaxRate
+        propertyTaxRate, coOwnershipFees, fileFees, maxDuration, rentingPropertyTaxRate,
+        workCost, deferralMonths
     } = getReportFormValues();
 
-    const { notaryFees, agencyCommissionFees, purchaseTotal, borrowedAmount } = calculatePurchaseTotals(price, notary, agencyCommission, fileFees, contribution);
-    const monthlyPayment = calculateMonthlyPayment(borrowedAmount, loanDuration, interestRate, insuranceRate);
+    const { notaryFees, agencyCommissionFees, purchaseTotal, borrowedAmount } = calculatePurchaseTotals(price, notary, agencyCommission, fileFees, contribution, workCost);
+    const totalLoanMonths = loanDuration * 12;
+    const effectiveLoanMonths = Math.max(0, totalLoanMonths - deferralMonths);
+    const capitalizedBorrowedAmount = borrowedAmount * Math.pow(1 + interestRate / 12, deferralMonths);
+    const monthlyPayment = calculateMonthlyPayment(capitalizedBorrowedAmount, effectiveLoanMonths / 12, interestRate, insuranceRate);
     const cumulIncomes = extractIncomes();
     
     // Ensure all values are valid numbers (not NaN)
@@ -411,8 +425,10 @@ export async function downloadPDF() {
         agencyCommissionRate: safe(agencyCommission),
         fileFees: safe(fileFees),
         contribution: safe(contribution),
+        workCost: safe(workCost),
         annualInterestRate: safe(interestRate),
         loanDurationYears: safe(loanDuration),
+        deferralMonths: Math.max(0, Math.round(safe(deferralMonths))),
         annualInsuranceRate: safe(insuranceRate),
         annualPropertyTax: safe(propertyTax),
         annualPropertyTaxRate: safe(propertyTaxRate),
@@ -426,7 +442,7 @@ export async function downloadPDF() {
         rentingPropertyTaxRate: safe(rentingPropertyTaxRate),
         maxDurationYears: safe(maxDuration)
     };
-    
+
     const pivot = findPivotPoint(pivotParams);
     
     // Calculate maximum duration to display (in years)
@@ -447,11 +463,11 @@ export async function downloadPDF() {
     const repaymentYear = pivot.years + (pivot.months > 0 ? 1 : 0);
 
     addPDFHeader(doc, translations, margin);
-    addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate);
-    const loanTotalCost = monthlyPayment * loanDuration * 12;
+    addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate);
+    const loanTotalCost = monthlyPayment * effectiveLoanMonths;
     const totalInterestCost = loanTotalCost - borrowedAmount;
     const APR = calculateAPR();
-    addLoanTable(doc, translations, margin, tableSpacing, contribution, borrowedAmount, interestRate, insuranceRate, APR, monthlyPayment, totalInterestCost, loanTotalCost);
+    addLoanTable(doc, translations, margin, tableSpacing, contribution, borrowedAmount, interestRate, insuranceRate, APR, deferralMonths, monthlyPayment, totalInterestCost, loanTotalCost);
     const cumulMonthlyIncomes = cumulIncomes / 12;
     addRentingTable(doc, translations, margin, tableSpacing, fictitiousRent, fictitiousRentRate, rentingHousingTax, cumulMonthlyIncomes);
     addRepaymentYear(doc, translations, margin, tableSpacing, repaymentYear, pivot);
@@ -535,8 +551,10 @@ export function getReportFormValues() {
         appreciationRate: parseFloat(document.getElementById('appreciation-rate').value) / 100,
         agencyCommission: parseFloat(document.getElementById('agency-commission').value) / 100,
         contribution: parseFloat(document.getElementById('contribution').value),
+        workCost: parseFloat(document.getElementById('workCost').value),
         interestRate: parseFloat(document.getElementById('interest-rate').value) / 100,
         loanDuration: parseInt(document.getElementById('loanDuration').value),
+        deferralMonths: parseInt(document.getElementById('deferralMonths').value) || 0,
         insuranceRate: parseInt(document.getElementById('insurance-rate').value) / 100,
         fictitiousRent: parseFloat(document.getElementById('fictitiousRent').value),
         buyHousingTax: parseFloat(document.getElementById('buyHousingTax').value),
@@ -552,12 +570,12 @@ export function getReportFormValues() {
 }
 
 /**
- * Calculates purchase totals (notary fees, agency fees, etc.).
+ * Calculates purchase totals (notary fees, agency fees, renovation works, etc.).
  */
-export function calculatePurchaseTotals(price, notary, agencyCommission, fileFees, contribution) {
+export function calculatePurchaseTotals(price, notary, agencyCommission, fileFees, contribution, workCost = 0) {
     const notaryFees = price * notary;
     const agencyCommissionFees = price * agencyCommission;
-    const purchaseTotal = price + notaryFees + agencyCommissionFees + fileFees;
+    const purchaseTotal = price + notaryFees + agencyCommissionFees + fileFees + workCost;
     const borrowedAmount = purchaseTotal - contribution;
     return { notaryFees, agencyCommissionFees, purchaseTotal, borrowedAmount };
 }
@@ -565,7 +583,7 @@ export function calculatePurchaseTotals(price, notary, agencyCommission, fileFee
 /**
  * Adds the purchase table to the PDF.
  */
-export function addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate) {
+export function addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate) {
     doc.setFontSize(10);
     doc.autoTable({
         startY: doc.lastAutoTable ? doc.lastAutoTable.finalY + tableSpacing : margin + tableSpacing,
@@ -575,6 +593,7 @@ export function addPurchaseTable(doc, translations, margin, tableSpacing, price,
             [translations.reportNotaryFees, `${notaryFees.toFixed(2)} €`],
             [translations.reportAgencyCommission, `${agencyCommissionFees.toFixed(2)} €`],
             [translations.reportfileFees, `${fileFees.toFixed(2)} €`],
+            [translations.reportWorkCost, `${workCost.toFixed(2)} €`],
             [translations.reportPurchaseTotal, `${purchaseTotal.toFixed(2)} €`],
             [translations.reportPropertyTax, `${propertyTax.toFixed(0)} €`],
             [translations.reportPropertyTaxRate, `${(propertyTaxRate * 100).toFixed(2)} %`],
@@ -590,7 +609,7 @@ export function addPurchaseTable(doc, translations, margin, tableSpacing, price,
 /**
  * Adds the loan table to the PDF.
  */
-export function addLoanTable(doc, translations, margin, tableSpacing, contribution, borrowedAmount, interestRate, insuranceRate, APR, monthlyPayment, totalInterestCost, loanTotalCost) {
+export function addLoanTable(doc, translations, margin, tableSpacing, contribution, borrowedAmount, interestRate, insuranceRate, APR, deferralMonths, monthlyPayment, totalInterestCost, loanTotalCost) {
     doc.autoTable({
         startY: doc.lastAutoTable ? doc.lastAutoTable.finalY + tableSpacing : margin + tableSpacing,
         head: [[translations.reportLoan, translations.reportValue]],
@@ -600,6 +619,7 @@ export function addLoanTable(doc, translations, margin, tableSpacing, contributi
             [translations.reportInterestRate, `${(interestRate * 100).toFixed(2)} %`],
             [translations.reportInsuranceRate, `${(insuranceRate * 100).toFixed(2)} %`],
             [translations.reportAPR, `${APR.toFixed(2)} %`],
+            [translations.reportDeferralMonths, `${deferralMonths}`],
             [translations.reportMonthlyPayment, `${monthlyPayment.toFixed(0)} €`],
             [translations.reportTotalInterests, `${totalInterestCost.toFixed(0)} €`],
             [translations.reportLoanTotalCost, `${loanTotalCost.toFixed(0)} €`]

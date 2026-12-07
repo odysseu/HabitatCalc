@@ -84,6 +84,10 @@
                                         value="0" required>
                                 </div>
                                 <div class="form-group">
+                                    <label for="workCost" data-i18n="workCost" data-i18n-help="helpWorkCost">Travaux&nbsp;(€)</label>
+                                    <input type="number" step="0.01" id="workCost" name="workCost" value="0" required>
+                                </div>
+                                <div class="form-group">
                                     <label for="coOwnership" data-i18n="coOwnership" data-i18n-help="helpCoOwnership">Frais de copropriété&nbsp;(€)</label>
                                     <input type="number" step="0.01" id="coOwnership" name="coOwnership" value="0"
                                         required>
@@ -155,6 +159,11 @@
                                 <div class="form-group">
                                     <label for="loanDuration" data-i18n="loanDuration" data-i18n-help="helpLoanDuration">Durée du prêt (années)</label>
                                     <input type="number" step="1" id="loanDuration" name="loanDuration" value="20"
+                                        required>
+                                </div>
+                                <div class="form-group">
+                                    <label for="deferralMonths" data-i18n="deferralMonths" data-i18n-help="helpDeferralMonths">Différé de remboursement (mois)</label>
+                                    <input type="number" step="1" min="0" id="deferralMonths" name="deferralMonths" value="0"
                                         required>
                                 </div>
                             </div>

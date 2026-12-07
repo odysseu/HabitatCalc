@@ -53,12 +53,13 @@ function calculateRemainingBalance(borrowedAmount, annualInterestRate, totalMont
  * @param {number} agencyCommissionRate - Agency commission rate (as decimal)
  * @param {number} fileFees - Fixed file fees amount
  * @param {number} contribution - Personal contribution amount
+ * @param {number} workCost - Renovation works cost (financed by the loan), defaults to 0
  * @returns {Object} Object containing borrowedAmount, notaryFees, and commissionFees
  */
-export function calculateBorrowedAmount(price, notaryRate, agencyCommissionRate, fileFees, contribution) {
+export function calculateBorrowedAmount(price, notaryRate, agencyCommissionRate, fileFees, contribution, workCost = 0) {
     const notaryFees = price * notaryRate;
     const commissionFees = price * agencyCommissionRate;
-    const borrowedAmount = Math.max(0, price + notaryFees + commissionFees + fileFees - contribution);
+    const borrowedAmount = Math.max(0, price + notaryFees + commissionFees + fileFees + workCost - contribution);
     return { borrowedAmount, notaryFees, commissionFees };
 }
 
@@ -101,18 +102,30 @@ export function calculateMonthlyInsurance(remainingBalance, annualInsuranceRate)
  * @param {number} loanDurationYears - Loan duration in years
  * @param {number} annualInsuranceRate - Annual insurance rate (as decimal)
  * @param {number} monthIndex - Month index (0 = first month)
+ * @param {number} deferralMonths - Number of months with no repayment at the start (total deferral: interest is capitalized), defaults to 0
  * @returns {Object} Payment breakdown with principal, interest, insurance, total, and remaining balance
  */
 export function calculateMonthlyPaymentBreakdown(
-    borrowedAmount, annualInterestRate, loanDurationYears, annualInsuranceRate, monthIndex
+    borrowedAmount, annualInterestRate, loanDurationYears, annualInsuranceRate, monthIndex, deferralMonths = 0
 ) {
     const totalMonths = loanDurationYears * 12;
-    if (monthIndex >= totalMonths || borrowedAmount <= 0) {
+    const monthlyRate = annualInterestRate / 12;
+    const deferral = Math.min(Math.max(0, Math.floor(deferralMonths)), totalMonths);
+    // During a total deferral no payment is made and interest is capitalized into the balance
+    const capitalizedAmount = borrowedAmount * Math.pow(1 + monthlyRate, deferral);
+    const effectiveMonths = totalMonths - deferral;
+    if (monthIndex < deferral) {
+        // Deferral period: no payment, balance grows with compound interest
+        const balance = borrowedAmount * Math.pow(1 + monthlyRate, monthIndex + 1);
+        return { principal: 0, interest: 0, insurance: 0, total: 0, remainingBalance: balance };
+    }
+    const adjustedIndex = monthIndex - deferral;
+    if (adjustedIndex >= effectiveMonths || capitalizedAmount <= 0) {
         return { principal: 0, interest: 0, insurance: 0, total: 0, remainingBalance: 0 };
     }
-    const monthlyLoanPayment = calculateLoanMonthlyPayment(borrowedAmount, loanDurationYears, annualInterestRate);
-    const remainingAtStart = calculateRemainingBalance(borrowedAmount, annualInterestRate, totalMonths, monthIndex);
-    const monthlyRate = annualInterestRate / 12;
+    // After the deferral, the payment is recalculated on the remaining duration
+    const monthlyLoanPayment = calculateLoanMonthlyPayment(capitalizedAmount, effectiveMonths / 12, annualInterestRate);
+    const remainingAtStart = calculateRemainingBalance(capitalizedAmount, annualInterestRate, effectiveMonths, adjustedIndex);
     const interest = remainingAtStart * monthlyRate;
     const principal = monthlyLoanPayment - interest;
     const insurance = calculateMonthlyInsurance(remainingAtStart, annualInsuranceRate);
@@ -136,19 +149,20 @@ export function calculateCumulativePurchaseCosts(params, monthIndex) {
         price, notaryRate, agencyCommissionRate, fileFees, contribution,
         annualInterestRate, loanDurationYears, annualInsuranceRate,
         annualPropertyTax, annualPropertyTaxRate, buyHousingTax,
-        coOwnershipFees, annualAppreciationRate, annualIncomes
+        coOwnershipFees, annualAppreciationRate, annualIncomes,
+        workCost = 0, deferralMonths = 0
     } = params;
 
     const notaryFees = price * notaryRate;
     const agencyCommissionFees = price * agencyCommissionRate;
-    const initialCost = price + notaryFees + agencyCommissionFees + fileFees + contribution;
-    const borrowedAmount = Math.max(0, price + notaryFees + agencyCommissionFees + fileFees - contribution);
+    const initialCost = price + notaryFees + agencyCommissionFees + fileFees + workCost + contribution;
+    const borrowedAmount = Math.max(0, price + notaryFees + agencyCommissionFees + fileFees + workCost - contribution);
     const totalLoanMonths = loanDurationYears * 12;
 
     let cumulativeLoanPayments = 0;
     for (let m = 0; m < Math.min(monthIndex, totalLoanMonths); m++) {
         const breakdown = calculateMonthlyPaymentBreakdown(
-            borrowedAmount, annualInterestRate, loanDurationYears, annualInsuranceRate, m
+            borrowedAmount, annualInterestRate, loanDurationYears, annualInsuranceRate, m, deferralMonths
         );
         cumulativeLoanPayments += breakdown.total;
     }
@@ -288,20 +302,28 @@ export function calculateMonthlyPayment(borrowedAmount, loanDuration, interestRa
  * Calculates the Annual Percentage Rate (APR) using the Newton-Raphson method.
  */
 export function calculateAPR() {
-    const { insuranceRate, interestRate, fileFees, price, notary, agencyCommission, contribution, loanDuration } = getFormValues();
-    const { borrowedAmount } = calculateBorrowedAmount(price, notary, agencyCommission, fileFees, contribution);
+    const { insuranceRate, interestRate, fileFees, price, notary, agencyCommission, contribution, loanDuration, workCost, deferralMonths } = getFormValues();
+    const { borrowedAmount } = calculateBorrowedAmount(price, notary, agencyCommission, fileFees, contribution, workCost);
     if (borrowedAmount <= 0 || loanDuration <= 0) {
         console.warn('Invalid borrowed amount or loan duration:', borrowedAmount, loanDuration);
         return 0;
     }
-    const monthlyPayment = calculateMonthlyPayment(borrowedAmount, loanDuration, interestRate, insuranceRate);
     const totalMonths = loanDuration * 12;
+    const deferral = Math.min(Math.max(0, Math.floor(deferralMonths)), totalMonths);
+    const effectiveMonths = totalMonths - deferral;
+    if (effectiveMonths <= 0) {
+        return 0;
+    }
+    // With a total deferral, interest is capitalized then repaid over the remaining duration
+    const monthlyRate = interestRate / 12;
+    const capitalizedAmount = borrowedAmount * Math.pow(1 + monthlyRate, deferral);
+    const monthlyPayment = calculateMonthlyPayment(capitalizedAmount, effectiveMonths / 12, interestRate, insuranceRate);
     let aprMonthly = interestRate / 12;
     const epsilon = 1e-7;
     const maxIter = 10000;
     for (let i = 0; i < maxIter; i++) {
-        const y = calculateAPRFunction(aprMonthly, monthlyPayment, totalMonths, borrowedAmount);
-        const yPrime = calculateAPRDerivative(aprMonthly, monthlyPayment, totalMonths);
+        const y = calculateAPRFunction(aprMonthly, monthlyPayment, totalMonths, borrowedAmount, deferral);
+        const yPrime = calculateAPRDerivative(aprMonthly, monthlyPayment, totalMonths, deferral);
         if (Math.abs(yPrime) < 1e-10) break;
         const next = aprMonthly - y / yPrime;
         if (Math.abs(next - aprMonthly) < epsilon) { aprMonthly = next; break; }
@@ -311,14 +333,20 @@ export function calculateAPR() {
     return apr > 0 && isFinite(apr) ? apr : 0;
 }
 
-function calculateAPRFunction(r, monthlyPayment, totalMonths, borrowedAmount) {
+function calculateAPRFunction(r, monthlyPayment, totalMonths, borrowedAmount, deferralMonths = 0) {
     let sum = 0;
-    for (let n = 1; n <= totalMonths; n++) sum += monthlyPayment / Math.pow(1 + r, n);
+    for (let n = 1; n <= totalMonths; n++) {
+        const payment = n <= deferralMonths ? 0 : monthlyPayment;
+        sum += payment / Math.pow(1 + r, n);
+    }
     return sum - borrowedAmount;
 }
-function calculateAPRDerivative(r, monthlyPayment, totalMonths) {
+function calculateAPRDerivative(r, monthlyPayment, totalMonths, deferralMonths = 0) {
     let sum = 0;
-    for (let n = 1; n <= totalMonths; n++) sum -= n * monthlyPayment / Math.pow(1 + r, n + 1);
+    for (let n = 1; n <= totalMonths; n++) {
+        if (n <= deferralMonths) continue;
+        sum -= n * monthlyPayment / Math.pow(1 + r, n + 1);
+    }
     return sum;
 }
 
@@ -599,7 +627,9 @@ export function getFormValues() {
         notary: getValue('notary', 100),
         agencyCommission: getValue('agency-commission', 100),
         contribution: getValue('contribution'),
+        workCost: getValue('workCost'),
         loanDuration: getValue('loanDuration'),
+        deferralMonths: getValue('deferralMonths'),
         rentingPropertyTaxRate: getValue('rentingPropertyTaxRate', 100),
     };
 }
