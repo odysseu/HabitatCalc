@@ -172,7 +172,7 @@ export function calculateCumulativePurchaseCosts(params, monthIndex) {
     const cumulativePropertyTax = geometricSeriesSum(monthlyPropertyTax, monthlyPropertyTaxRate, monthIndex);
 
     const cumulativeBuyHousingTax = (buyHousingTax / 12) * monthIndex;
-    const cumulativeCoOwnership = coOwnershipFees * monthIndex;
+    const cumulativeCoOwnership = (coOwnershipFees / 12) * monthIndex;
 
     const monthlyAppreciationRate = annualAppreciationRate / 12;
     const propertyValue = price * Math.pow(1 + monthlyAppreciationRate, monthIndex);
@@ -208,16 +208,32 @@ export function calculateCumulativeRentCosts(params, monthIndex) {
 /**
  * Finds the exact pivot point where buying becomes more advantageous than renting.
  * Returns object with years, months, and totalMonths for precise reporting.
+ * With a total deferral (différé), no loan payment is made during the first
+ * deferralMonths months, so the purchase cost does not evolve during that period:
+ * the purchase-vs-rent comparison therefore only starts once the deferral is over.
  * @param {Object} params - All calculation parameters
  * @param {number} params.maxDurationYears - Maximum duration to check (in years)
+ * @param {number} [params.deferralMonths] - Months of total deferral at the start of the loan
  * @returns {Object} Pivot point: { years, months, totalMonths }
  */
 export function findPivotPoint(params) {
     const maxMonths = params.maxDurationYears * 12;
-    let prevPurchase = calculateCumulativePurchaseCosts(params, 0);
-    let prevRent = calculateCumulativeRentCosts(params, 0);
+    // The comparison starts at the end of the deferral period, not before
+    const deferral = Math.min(Math.max(0, Math.floor(params.deferralMonths || 0)), maxMonths);
+    let prevPurchase = calculateCumulativePurchaseCosts(params, deferral);
+    let prevRent = calculateCumulativeRentCosts(params, deferral);
 
-    for (let month = 1; month <= maxMonths; month++) {
+    // If renting is already more expensive than buying when the deferral ends,
+    // the pivot is the end of the deferral itself
+    if (prevRent > prevPurchase) {
+        return {
+            years: Math.floor(deferral / 12),
+            months: deferral % 12,
+            totalMonths: deferral
+        };
+    }
+
+    for (let month = deferral + 1; month <= maxMonths; month++) {
         const purchase = calculateCumulativePurchaseCosts(params, month);
         const rent = calculateCumulativeRentCosts(params, month);
 

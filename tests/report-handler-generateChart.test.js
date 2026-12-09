@@ -122,6 +122,37 @@ describe('generateChart', () => {
     expect(global.Hammer.Manager).toHaveBeenCalledWith(mockCanvas);
   });
 
+  test('purchase curve is dashed on segments where the raw value is negative, solid otherwise', async () => {
+    const cumulRent = Array(5).fill(12000);
+    const cumulativePurchase = [15000, 12000, 0, 0, 8000]; // clamped at 0
+    const cumulativePurchaseRaw = [15000, 12000, -3000, -500, 8000];
+    const maxDuration = 5;
+
+    await generateChart(cumulRent, cumulativePurchase, maxDuration, cumulativePurchaseRaw);
+
+    const chartConfig = ChartMock.mock.calls[ChartMock.mock.calls.length - 1][1];
+    const purchaseDataset = chartConfig.data.datasets[1];
+    // values stay clamped at 0
+    expect(purchaseDataset.data).toEqual([15000, 12000, 0, 0, 8000]);
+    // dashed only where the raw value is negative (Chart.js v4 segment API)
+    expect(typeof purchaseDataset.segment.borderDash).toBe('function');
+    expect(purchaseDataset.segment.borderDash({ p1DataIndex: 0 })).toEqual([]);
+    expect(purchaseDataset.segment.borderDash({ p1DataIndex: 2 })).toEqual([6, 6]);
+    expect(purchaseDataset.segment.borderDash({ p1DataIndex: 3 })).toEqual([6, 6]);
+    expect(purchaseDataset.segment.borderDash({ p1DataIndex: 4 })).toEqual([]);
+  });
+
+  test('purchase curve stays solid when no raw values are provided (backward compatibility)', async () => {
+    const cumulRent = Array(5).fill(12000);
+    const cumulativePurchase = [15000, 12000, 0, 0, 8000];
+
+    await generateChart(cumulRent, cumulativePurchase, 5);
+
+    const chartConfig = ChartMock.mock.calls[ChartMock.mock.calls.length - 1][1];
+    const purchaseDataset = chartConfig.data.datasets[1];
+    expect(purchaseDataset.segment.borderDash({ p1DataIndex: 2 })).toEqual([]);
+  });
+
   // test('destroys previous chart if it exists', async () => {
   //   const cumulRent = Array(20).fill(12000);
   //   const cumulativePurchase = Array(20).fill(15000);

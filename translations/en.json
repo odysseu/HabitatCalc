@@ -126,9 +126,11 @@
     "month": "month",
     "months": "months",
     "helpCumulativeRentCosts": "Cumulative rental cost with monthly precision:",
-    "helpCumulativeRentCostsFormula": "Geometric series with monthly compounding of annual rate: S = a × ((1+r/12)^n - 1) / (r/12)",
+    "helpCumulativeRentCostsFormula": "\\( S_{\\text{cumulative}}(n) = \\begin{cases} L \\cdot n & \\text{if } r = 0 \\\\ L \\cdot \\frac{(1+\\frac{r}{12})^{n} - 1}{\\frac{r}{12}} & \\text{if } r > 0 \\end{cases} \\)",
     "helpCumulativePurchaseCosts": "Cumulative purchase cost with monthly precision:",
-    "helpCumulativePurchaseCostsFormula": "Initial costs + monthly payments + taxes - resale value - income",
+    "helpCumulativePurchaseCostsFormula": "\\( \\text{Cumulative purchase}(n) = \\text{Initial costs} + \\sum_{m=1}^{n} \\text{Monthly payment}_m + \\text{Cumulative taxes}(n) - \\text{Resale value}(n) - \\text{Cumulative income}(n) \\)",
     "helpPivotPoint": "Break-even point where buying becomes more advantageous than renting, calculated with monthly precision",
-    "helpPivotPointFormula": "Finds the month where: Cumulative rental cost > Cumulative purchase cost"
+    "helpPivotPointFormula": "\\( \\text{Break-even month} = \\min \\{ n \\mid \\text{Cumulative rent}(n) > \\text{Cumulative purchase}(n) \\} \\)",
+    "helpCumulativePurchaseCostsDesc": "Includes all purchase costs, loan payments, taxes, minus resale value and income. During a total deferral, no loan payment is counted (interest is capitalized).",
+    "helpPivotPointDesc": "Precise monthly calculation. With a total deferral, the purchase/rent comparison only starts at the end of the deferral: the purchase cost does not evolve during that period since no payment is made."
 }

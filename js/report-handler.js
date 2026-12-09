@@ -146,15 +146,19 @@ export async function generateReport() {
     // Generate annual data for the chart from monthly calculations
     // Note: calculateCumulativePurchaseCosts and calculateCumulativeRentCosts use 0-based monthIndex
     // We use Math.max(0, ...) for purchase to match the behavior of calculatePurchaseLosses
+    // cumulativePurchaseRaw keeps the unclamped values so the chart can draw the curve
+    // as a dashed line when the raw (net) purchase cost is negative
     const cumulRent = [];
     const cumulativePurchase = [];
-    
+    const cumulativePurchaseRaw = [];
+
     for (let year = 1; year <= maxCalculatedDurationYears; year++) {
         const monthIndex = year * 12; // Convert to 0-based month index
         cumulRent.push(calculateCumulativeRentCosts(pivotParams, monthIndex));
         // Apply max(0, ...) to match the logic of calculatePurchaseLosses
         const purchaseCost = calculateCumulativePurchaseCosts(pivotParams, monthIndex);
         cumulativePurchase.push(Math.max(0, purchaseCost));
+        cumulativePurchaseRaw.push(purchaseCost);
     }
 
     // Get cumulative purchase cost at pivot point for summary
@@ -210,15 +214,21 @@ export async function generateReport() {
     }
     simulationContainer.appendChild(createCollapsibleResultsSection(translations.reportRenting, rentingRows));
 
-    await generateChart(cumulRent, cumulativePurchase, maxCalculatedDurationYears);
+    await generateChart(cumulRent, cumulativePurchase, maxCalculatedDurationYears, cumulativePurchaseRaw);
     setupPDFDownloadSection(translations);
     // setupResetZoomButton(translations);
 }
 
 /**
  * Generates a chart comparing rent vs. purchase losses with zoom functionality.
+ * The purchase curve is clamped at 0 (cumulativePurchase) but drawn as a dashed
+ * line on segments where the raw value (cumulativePurchaseRaw) is negative.
+ * @param {number[]} cumulRent - Cumulative rent costs per year
+ * @param {number[]} cumulativePurchase - Cumulative purchase costs per year, clamped at 0
+ * @param {number} maxDuration - Number of years displayed
+ * @param {number[]} [cumulativePurchaseRaw] - Unclamped purchase costs, used to dash negative segments
  */
-export async function generateChart(cumulRent, cumulativePurchase, maxDuration) {
+export async function generateChart(cumulRent, cumulativePurchase, maxDuration, cumulativePurchaseRaw = null) {
     if (myChart) {
         myChart.destroy();
     }
@@ -262,7 +272,16 @@ export async function generateChart(cumulRent, cumulativePurchase, maxDuration) 
                     data: cumulativePurchase,
                     fill: true,
                     borderColor: purchaseColor,
-                    backgroundColor: purchaseFillColor
+                    backgroundColor: purchaseFillColor,
+                    // Dashed line on segments where the raw (unclamped) purchase cost is negative
+                    // (Chart.js v4: per-segment styling goes through the dataset-level `segment` option)
+                    segment: {
+                        borderDash: (ctx) => {
+                            if (!cumulativePurchaseRaw) return [];
+                            const raw = cumulativePurchaseRaw[ctx.p1DataIndex];
+                            return (typeof raw === 'number' && raw < 0) ? [6, 6] : [];
+                        }
+                    }
                 }
             ]
         },
@@ -451,12 +470,14 @@ export async function downloadPDF() {
     // Generate annual data for the vector chart
     const cumulRent = [];
     const cumulativePurchase = [];
-    
+    const cumulativePurchaseRaw = [];
+
     for (let year = 1; year <= maxCalculatedDurationYears; year++) {
         const monthIndex = year * 12;
         cumulRent.push(calculateCumulativeRentCosts(pivotParams, monthIndex));
         const purchaseCost = calculateCumulativePurchaseCosts(pivotParams, monthIndex);
         cumulativePurchase.push(Math.max(0, purchaseCost));
+        cumulativePurchaseRaw.push(purchaseCost);
     }
     
     // For backward compatibility with PDF functions that expect repaymentYear
@@ -473,7 +494,7 @@ export async function downloadPDF() {
     addRepaymentYear(doc, translations, margin, tableSpacing, repaymentYear, pivot);
     addMonthlyBreakdownTable(doc, translations, margin, tableSpacing, borrowedAmount, interestRate, insuranceRate, loanDuration);
     addYearlyTotalsTable(doc, translations, margin, tableSpacing, borrowedAmount, interestRate, insuranceRate, loanDuration);
-    addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, cumulRent, cumulativePurchase, maxCalculatedDurationYears, pivot, translations);
+    addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, cumulRent, cumulativePurchase, maxCalculatedDurationYears, pivot, translations, cumulativePurchaseRaw);
     // doc.lastAutoTable ? doc.lastAutoTable.finalY + tableSpacing : margin + tableSpacing,
     const filename = document.getElementById('pdf-filename') ? document.getElementById('pdf-filename').value || document.getElementById('pdf-filename').placeholder : 'financial_report';
     const pdfFilename = filename.endsWith('.pdf') ? filename : filename + ".pdf";
@@ -781,8 +802,10 @@ export function addChartToPDF(doc, margin, availableWidth, tableSpacing) {
  * Adds a vector chart to the PDF with the given data.
  * This creates a clean, non-pixelated chart that takes half the page height.
  * Falls back to PNG image if vector drawing is not supported.
+ * The purchase curve is clamped at 0 (cumulativePurchase) but drawn dashed on
+ * segments where the raw value (cumulativePurchaseRaw) is negative.
  */
-export function addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, cumulRent, cumulativePurchase, maxDuration, pivot, translations) {
+export function addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, cumulRent, cumulativePurchase, maxDuration, pivot, translations, cumulativePurchaseRaw = null) {
     // Check if doc has the required vector drawing methods
     const hasVectorSupport = doc && 
         typeof doc.setDrawColor === 'function' &&
@@ -911,14 +934,19 @@ export function addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, c
     doc.setLineWidth(0.5);
     
     if (cumulativePurchase.length > 0) {
-        const startX = yearToX(1);
-        const startY = valueToY(cumulativePurchase[0]);
-        doc.moveTo(startX, startY);
+        // Draw segment by segment so that segments whose raw (unclamped) value
+        // is negative can be drawn as a dashed line while staying clamped at 0
         for (let year = 2; year <= maxDuration; year++) {
-            doc.lineTo(yearToX(year), valueToY(cumulativePurchase[year - 1]));
+            const raw = cumulativePurchaseRaw ? cumulativePurchaseRaw[year - 1] : null;
+            if (typeof doc.setLineDash === 'function') {
+                doc.setLineDash(typeof raw === 'number' && raw < 0 ? [2, 2] : []);
+            }
+            doc.line(yearToX(year - 1), valueToY(cumulativePurchase[year - 2]), yearToX(year), valueToY(cumulativePurchase[year - 1]));
         }
-        doc.stroke();
-        
+        if (typeof doc.setLineDash === 'function') {
+            doc.setLineDash([]);
+        }
+
         // Add legend
         doc.setFontSize(9);
         doc.setTextColor(purchaseColor);
