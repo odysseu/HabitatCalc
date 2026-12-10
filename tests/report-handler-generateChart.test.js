@@ -21,6 +21,7 @@ describe('generateChart', () => {
       ctx,
       config,
       destroy: jest.fn(),
+      resetZoom: jest.fn(),
     }));
     global.Chart = ChartMock;
 
@@ -154,6 +155,26 @@ describe('generateChart', () => {
     const purchaseDataset = chartConfig.data.datasets[1];
     expect(purchaseDataset.data).toEqual([15000, 12000, 11000, 9000, 8000]);
     expect(purchaseDataset.segment.borderDash({ p1DataIndex: 2 })).toEqual([]);
+  });
+
+  test('double-click on the chart resets the zoom, without stacking listeners on regenerate', async () => {
+    const cumulRent = Array(5).fill(12000);
+    const cumulativePurchase = [15000, 12000, 11000, 9000, 8000];
+
+    await generateChart(cumulRent, cumulativePurchase, 5);
+    const firstInstance = ChartMock.mock.results[ChartMock.mock.results.length - 1].value;
+
+    mockCanvas.dispatchEvent(new Event('dblclick'));
+    expect(firstInstance.resetZoom).toHaveBeenCalledTimes(1);
+
+    // regenerating the chart on the same canvas must not stack dblclick listeners:
+    // one dblclick still triggers exactly one resetZoom, on the current chart instance
+    await generateChart(cumulRent, cumulativePurchase, 5);
+    const secondInstance = ChartMock.mock.results[ChartMock.mock.results.length - 1].value;
+
+    mockCanvas.dispatchEvent(new Event('dblclick'));
+    expect(firstInstance.resetZoom).toHaveBeenCalledTimes(1); // old instance untouched
+    expect(secondInstance.resetZoom).toHaveBeenCalledTimes(1); // current instance reset once
   });
 
   // test('destroys previous chart if it exists', async () => {

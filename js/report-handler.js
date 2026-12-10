@@ -406,6 +406,18 @@ export async function generateChart(cumulRent, cumulativePurchase, maxDuration, 
             myChart.options.plugins.zoom.zoom.mode = 'y';
         }
     });
+
+    // Double-click on the chart resets the zoom. The listener is bound only once per
+    // canvas (generateChart can be called again on the same canvas) and always acts
+    // on the current chart instance.
+    if (canvas && typeof canvas.addEventListener === 'function' && !canvas.__dblclickZoomResetBound) {
+        canvas.__dblclickZoomResetBound = true;
+        canvas.addEventListener('dblclick', () => {
+            if (myChart && typeof myChart.resetZoom === 'function') {
+                myChart.resetZoom();
+            }
+        });
+    }
 }
 
 /**
