@@ -206,11 +206,55 @@ export function calculateCumulativeRentCosts(params, monthIndex) {
 }
 
 /**
- * Finds the exact pivot point where buying becomes more advantageous than renting.
+ * Approximates an upper bound ("année pivot maximum") beyond which no crossing is
+ * possible anymore: after the loan is fully repaid, the monthly increment of the
+ * cumulative rent grows geometrically at the rent rate, while the monthly increment
+ * of the cumulative purchase cost is at most the property tax (geometric at the tax
+ * evolution rate) plus the fixed monthly charges (housing tax, co-ownership).
+ * Appreciation and incomes only decrease the purchase cumulative, so ignoring them
+ * is conservative. If the rent rate exceeds the property-tax rate, the difference
+ * (rent - purchase) is strictly increasing from the first month where the rent
+ * increment dominates: once rent > purchase at or after that month, it stays so.
+ * @param {Object} params - All calculation parameters
+ * @returns {number} First month index from which rent > purchase is permanent once true (Infinity if no finite guarantee)
+ */
+function approximateMaxPivotMonth(params) {
+    const loanMonths = Math.max(0, (params.loanDurationYears || 0) * 12);
+    const rentMonthlyRate = (params.annualRentRate || 0) / 12;
+    const taxMonthlyRate = (params.annualPropertyTaxRate || 0) / 12;
+    const baseRent = params.baseMonthlyRent || 0;
+    const monthlyTax = (params.annualPropertyTax || 0) / 12;
+    const fixedMonthlyCosts = ((params.buyHousingTax || 0) + (params.coOwnershipFees || 0)) / 12;
+    // No finite guarantee if rent does not grow faster than the property tax
+    if (rentMonthlyRate <= taxMonthlyRate || baseRent <= 0) return Infinity;
+    // Smallest month >= loan end from which the rent increment permanently dominates
+    // the maximal purchase increment (the ratio grows geometrically, so the first
+    // month that satisfies the inequality is enough)
+    const start = Math.max(1, loanMonths + 1);
+    const maxIter = start + 12 * 1000; // cap at 1000 years of search
+    for (let m = start; m < maxIter; m++) {
+        const rentIncrement = baseRent * Math.pow(1 + rentMonthlyRate, m - 1);
+        const taxIncrement = monthlyTax * Math.pow(1 + taxMonthlyRate, m - 1);
+        if (rentIncrement - taxIncrement >= fixedMonthlyCosts) return m;
+    }
+    return Infinity;
+}
+
+/**
+ * Finds the pivot point where buying becomes more advantageous than renting.
  * Returns object with years, months, and totalMonths for precise reporting.
- * With a total deferral (différé), no loan payment is made during the first
- * deferralMonths months, so the purchase cost does not evolve during that period:
- * the purchase-vs-rent comparison therefore only starts once the deferral is over.
+ * The reported date is the LATEST date from which the cumulative purchase cost stays
+ * below the cumulative rent cost: the last crossing where, at the previous month,
+ * prevRent < prevPurchase && prevPurchase > 0 (renting still strictly cheaper and
+ * cumulative purchase cost positive) and rent > purchase at the current month.
+ * Counting starts at the deferral date itself (month 0, loan inception), NOT at the
+ * end of the deferral: the net cumulative comparison is valid from day one, because
+ * during a total deferral no payment is made but the interest is capitalized into the
+ * higher post-deferral payments, so the cumulative purchase cost already reflects the
+ * true cost at every month. A deferral can therefore make buying advantageous earlier.
+ * The search is bounded by an analytic approximation of the maximum pivot year
+ * (see approximateMaxPivotMonth): beyond it, once renting is more expensive it
+ * stays more expensive, so no later crossing exists.
  * @param {Object} params - All calculation parameters
  * @param {number} params.maxDurationYears - Maximum duration to check (in years)
  * @param {number} [params.deferralMonths] - Months of total deferral at the start of the loan
@@ -218,36 +262,39 @@ export function calculateCumulativeRentCosts(params, monthIndex) {
  */
 export function findPivotPoint(params) {
     const maxMonths = params.maxDurationYears * 12;
-    // The comparison starts at the end of the deferral period, not before
-    const deferral = Math.min(Math.max(0, Math.floor(params.deferralMonths || 0)), maxMonths);
-    let prevPurchase = calculateCumulativePurchaseCosts(params, deferral);
-    let prevRent = calculateCumulativeRentCosts(params, deferral);
+    const maxPivotMonth = approximateMaxPivotMonth(params);
 
-    // If renting is already more expensive than buying when the deferral ends,
-    // the pivot is the end of the deferral itself
-    if (prevRent > prevPurchase) {
-        return {
-            years: Math.floor(deferral / 12),
-            months: deferral % 12,
-            totalMonths: deferral
-        };
-    }
+    // Counting starts at the deferral date (month 0 = loan inception)
+    let prevPurchase = calculateCumulativePurchaseCosts(params, 0);
+    let prevRent = calculateCumulativeRentCosts(params, 0);
+    let lastCrossing = null;
 
-    for (let month = deferral + 1; month <= maxMonths; month++) {
+    for (let month = 1; month <= maxMonths; month++) {
         const purchase = calculateCumulativePurchaseCosts(params, month);
         const rent = calculateCumulativeRentCosts(params, month);
 
-        if (prevRent <= prevPurchase && rent > purchase) {
-            return {
-                years: Math.floor((month - 1) / 12),
-                months: (month - 1) % 12,
-                totalMonths: month - 1
-            };
+        // Crossing into "buying more advantageous" with a positive cumulative
+        // purchase cost: keep the LATEST one, buying stays better afterwards
+        if (prevRent < prevPurchase && prevPurchase > 0 && rent > purchase) {
+            lastCrossing = month - 1;
         }
         prevPurchase = purchase;
         prevRent = rent;
+
+        // Beyond the analytic maximum pivot year, once rent > purchase no later
+        // crossing is possible: stop scanning
+        if (month >= maxPivotMonth && rent > purchase) break;
     }
 
+    if (lastCrossing !== null) {
+        return {
+            years: Math.floor(lastCrossing / 12),
+            months: lastCrossing % 12,
+            totalMonths: lastCrossing
+        };
+    }
+
+    // No crossing within the horizon: buying never becomes more advantageous
     return {
         years: Math.floor(maxMonths / 12),
         months: maxMonths % 12,

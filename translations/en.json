@@ -114,6 +114,7 @@
     "sectionTitle": "Property Project Calculator",
     "summaryPart1": "From ",
     "summaryPart2": ", it becomes more advantageous to have bought rather than rented. At that moment, the expense in each case will have been approximately ",
+    "summaryPart2Gain": ", buying is already more advantageous than renting: at that moment the cumulative purchase cost is negative (a gain), about ",
     "summaryPart3": "That is about ",
     "summaryPart4": "\u00A0per year, or ",
     "summaryPart5": "\u00A0per month",
@@ -132,5 +133,5 @@
     "helpPivotPoint": "Break-even point where buying becomes more advantageous than renting, calculated with monthly precision",
     "helpPivotPointFormula": "\\( \\text{Break-even month} = \\min \\{ n \\mid \\text{Cumulative rent}(n) > \\text{Cumulative purchase}(n) \\} \\)",
     "helpCumulativePurchaseCostsDesc": "Includes all purchase costs, loan payments, taxes, minus resale value and income. During a total deferral, no loan payment is counted (interest is capitalized).",
-    "helpPivotPointDesc": "Precise monthly calculation. With a total deferral, the purchase/rent comparison only starts at the end of the deferral: the purchase cost does not evolve during that period since no payment is made."
+    "helpPivotPointDesc": "Precise monthly calculation. With a total deferral, counting starts at the deferral date (loan inception), not at its end: the net cumulative comparison is valid from the first month because the interest capitalized during the deferral is already reflected in the later payments. The break-even point is the latest date from which the cumulative purchase cost stays below the cumulative rent cost: the last crossing where, in the previous month, renting still costs strictly less than buying with a positive cumulative purchase cost (prevRent < prevPurchase && prevPurchase > 0) and renting becomes more expensive than buying. The search is bounded by an approximation of the maximum pivot year beyond which renting always stays more expensive in cumulative terms; the phase where the cumulative purchase cost is negative (a temporary effect of the deferral) is skipped."
 }

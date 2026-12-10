@@ -122,19 +122,21 @@ describe('generateChart', () => {
     expect(global.Hammer.Manager).toHaveBeenCalledWith(mockCanvas);
   });
 
-  test('purchase curve is dashed on segments where the raw value is negative, solid otherwise', async () => {
+  test('purchase curve is dashed on segments where the value is negative (drawn below zero), solid otherwise', async () => {
     const cumulRent = Array(5).fill(12000);
-    const cumulativePurchase = [15000, 12000, 0, 0, 8000]; // clamped at 0
-    const cumulativePurchaseRaw = [15000, 12000, -3000, -500, 8000];
+    const cumulativePurchase = [15000, 12000, -3000, -500, 8000]; // unclamped: negative portion visible below the zero axis
     const maxDuration = 5;
 
-    await generateChart(cumulRent, cumulativePurchase, maxDuration, cumulativePurchaseRaw);
+    await generateChart(cumulRent, cumulativePurchase, maxDuration);
 
     const chartConfig = ChartMock.mock.calls[ChartMock.mock.calls.length - 1][1];
     const purchaseDataset = chartConfig.data.datasets[1];
-    // values stay clamped at 0
-    expect(purchaseDataset.data).toEqual([15000, 12000, 0, 0, 8000]);
-    // dashed only where the raw value is negative (Chart.js v4 segment API)
+    // values are NOT clamped at 0 anymore: the negative portion is drawn as-is
+    expect(purchaseDataset.data).toEqual([15000, 12000, -3000, -500, 8000]);
+    // the y-axis extends below zero so the negative portion stays visible
+    expect(chartConfig.options.scales.y.min).toBeLessThan(-3000);
+    expect(chartConfig.options.scales.y.max).toBeGreaterThan(15000);
+    // dashed only where the drawn value is negative (Chart.js v4 segment API)
     expect(typeof purchaseDataset.segment.borderDash).toBe('function');
     expect(purchaseDataset.segment.borderDash({ p1DataIndex: 0 })).toEqual([]);
     expect(purchaseDataset.segment.borderDash({ p1DataIndex: 2 })).toEqual([6, 6]);
@@ -142,14 +144,15 @@ describe('generateChart', () => {
     expect(purchaseDataset.segment.borderDash({ p1DataIndex: 4 })).toEqual([]);
   });
 
-  test('purchase curve stays solid when no raw values are provided (backward compatibility)', async () => {
+  test('purchase curve stays solid when all values are positive (no raw series needed)', async () => {
     const cumulRent = Array(5).fill(12000);
-    const cumulativePurchase = [15000, 12000, 0, 0, 8000];
+    const cumulativePurchase = [15000, 12000, 11000, 9000, 8000];
 
     await generateChart(cumulRent, cumulativePurchase, 5);
 
     const chartConfig = ChartMock.mock.calls[ChartMock.mock.calls.length - 1][1];
     const purchaseDataset = chartConfig.data.datasets[1];
+    expect(purchaseDataset.data).toEqual([15000, 12000, 11000, 9000, 8000]);
     expect(purchaseDataset.segment.borderDash({ p1DataIndex: 2 })).toEqual([]);
   });
 

@@ -71,4 +71,24 @@ describe('updateSummary', () => {
     expect(document.getElementById('yearlyAverageDisplay').innerHTML).toContain('<strong>0&nbsp;€</strong>');
     expect(document.getElementById('monthlyAverageDisplay').innerHTML).toContain('<strong>0&nbsp;€</strong>');
   });
+
+  test('adapts the discourse when the cumulative purchase cost at the pivot is negative (gain)', () => {
+    const part2 = document.createElement('span');
+    part2.id = 'summary-part2';
+    part2.textContent = 'ORIGINAL TEXT';
+    document.body.appendChild(part2);
+
+    // negative cumulative (e.g. large deferral: buying already more advantageous):
+    // the summary text must switch to the "gain" wording
+    updateSummary({ years: 10, months: 0, totalMonths: 120 }, -32360, { summaryPart2Gain: 'GAIN WORDING' });
+    expect(document.getElementById('summary-part2').textContent).toBe('GAIN WORDING');
+    expect(document.getElementById('cumulativePurchaseDisplay').innerHTML).toContain('-32360');
+
+    // positive cumulative: the summary text is left untouched
+    part2.textContent = 'ORIGINAL TEXT';
+    updateSummary({ years: 17, months: 4, totalMonths: 208 }, 227084, { summaryPart2Gain: 'GAIN WORDING' });
+    expect(document.getElementById('summary-part2').textContent).toBe('ORIGINAL TEXT');
+
+    part2.remove();
+  });
 });

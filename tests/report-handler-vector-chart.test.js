@@ -124,37 +124,53 @@ describe('Report Handler Vector Chart and Coverage Tests', () => {
             }).not.toThrow();
         });
 
-        it('should dash purchase segments whose raw value is negative while staying clamped at 0', () => {
+        it('should dash purchase segments whose value is negative, drawn below the zero axis (not clamped at 0)', () => {
             const docWithDash = {
                 ...doc,
                 setLineDash: jest.fn(),
             };
             const cumulRent = [10000, 20000, 30000, 40000];
-            const cumulativePurchase = [50000, 0, 0, 60000]; // clamped at 0
-            const cumulativePurchaseRaw = [50000, -1000, -500, 60000];
+            const cumulativePurchase = [50000, -1000, -500, 60000]; // unclamped: negative portion drawn below zero
             const maxDuration = 4;
             const pivot = null; // no pivot line, to isolate the curve's setLineDash calls
 
             expect(() => {
-                addVectorChartToPDF(docWithDash, margin, availableWidth, tableSpacing, cumulRent, cumulativePurchase, maxDuration, pivot, translations, cumulativePurchaseRaw);
+                addVectorChartToPDF(docWithDash, margin, availableWidth, tableSpacing, cumulRent, cumulativePurchase, maxDuration, pivot, translations);
             }).not.toThrow();
 
-            // segment year 2 (raw -1000) and year 3 (raw -500) are dashed, others solid
+            // segment year 2 (value -1000) and year 3 (value -500) are dashed, others solid
             const dashCalls = docWithDash.setLineDash.mock.calls.map(c => c[0]);
             expect(dashCalls).toContainEqual([2, 2]);
             expect(dashCalls).toContainEqual([]);
             expect(dashCalls.filter(d => Array.isArray(d) && d.length === 2 && d[0] === 2).length).toBe(2);
             // dash reset at the end
             expect(dashCalls[dashCalls.length - 1]).toEqual([]);
+
+            // the negative segment is drawn below the zero line (larger y), not clamped at it
+            const pageHeight = 297;
+            const chartHeight = (pageHeight - 2 * margin) / 2;
+            const chartY = margin + tableSpacing;
+            const dataMin = Math.min(...cumulRent, ...cumulativePurchase, 0);
+            const dataMax = Math.max(...cumulRent, ...cumulativePurchase, 0);
+            const minValue = dataMin * 1.05;
+            const maxValue = dataMax * 1.05;
+            const valueRange = maxValue - minValue;
+            const valueToY = (v) => chartY + chartHeight - ((v - minValue) / valueRange * chartHeight);
+            const zeroY = valueToY(0);
+            // segment from year 2 to year 3 ends at value -500: its y must be below the zero line
+            const lineCalls = docWithDash.line.mock.calls;
+            const segmentEndingAtYear3 = lineCalls.find(c => Math.abs(c[2] - (margin + availableWidth * 2 / 3)) < 1e-9);
+            expect(segmentEndingAtYear3).toBeDefined();
+            expect(segmentEndingAtYear3[3]).toBeGreaterThan(zeroY);
         });
 
-        it('should not dash when no raw values are provided', () => {
+        it('should not dash when all values are positive', () => {
             const docWithDash = {
                 ...doc,
                 setLineDash: jest.fn(),
             };
             const cumulRent = [10000, 20000, 30000];
-            const cumulativePurchase = [50000, 0, 60000];
+            const cumulativePurchase = [50000, 40000, 60000];
             const maxDuration = 3;
             const pivot = null; // no pivot line, to isolate the curve's setLineDash calls
 

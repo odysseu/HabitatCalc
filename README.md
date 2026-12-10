@@ -5,7 +5,7 @@
   Welcome !
   This simulator is real estate investment calculator. It helps determine when it becomes more cost-effective to buy a property rather than continue renting. By considering various financial factors such as rental costs, purchase price, interest rates, notary fees, and potential tax deductions, the simulator compares the total costs of each option over a given period. This analysis allows you to make an informed decision and optimize your expenses based on your personal situation and the real estate market.
 
-  It also accounts for renovation works financed by the loan and an optional total repayment deferral (for example during works): interest is capitalized during the deferral and the break-even point between buying and renting is computed from the end of the deferral.
+  It also accounts for renovation works financed by the loan and an optional total repayment deferral (for example during works): interest is capitalized during the deferral and the break-even point between buying and renting is computed from the deferral date (loan inception), not from the end of the deferral.
 
 </details>
 
@@ -14,7 +14,7 @@
   Bienvenue!
   Ce simulateur est une calculette d'investissement immobilier. Il aide à déterminer à quel moment il devient plus avantageux d'acheter un logement plutôt que de continuer à le louer. En prenant en compte divers facteurs financiers tels que le coût de la location, le prix d'achat, les taux d'intérêt, les frais de notaire, et les éventuelles déductions fiscales, le simulateur compare les coûts totaux de chaque option sur une période donnée. Grâce à cette analyse, on peut faire un choix éclairé et optimiser nos dépenses en fonction de notre situation personnelle et du marché immobilier.
 
-  Il prend aussi en compte les travaux financés par l'emprunt et un éventuel différé total de remboursement (par exemple pendant des travaux) : les intérêts sont capitalisés pendant le différé et le point de bascule entre achat et location est calculé à partir de la fin du différé.
+  Il prend aussi en compte les travaux financés par l'emprunt et un éventuel différé total de remboursement (par exemple pendant des travaux) : les intérêts sont capitalisés pendant le différé et le point de bascule entre achat et location est calculé à partir de la date de début du différé (début du prêt), pas à partir de la fin du différé.
 
 </details>
 

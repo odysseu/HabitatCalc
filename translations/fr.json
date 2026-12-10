@@ -114,6 +114,7 @@
     "sectionTitle": "Calculette Projet Immobilier",
     "summaryPart1": "À partir de l’année ",
     "summaryPart2": ", il devient plus avantageux d’avoir acheté plutôt que loué. À ce moment-là, la dépense dans chaque cas aura été d'environ ",
+    "summaryPart2Gain": ", l’achat est déjà plus avantageux que la location : à ce moment-là le cumul d’achat est négatif (un gain), d'environ ",
     "summaryPart3": "Cela représente environ ",
     "summaryPart4": "\u00A0par an, ou ",
     "summaryPart5": "\u00A0par mois",
@@ -132,5 +133,5 @@
     "helpPivotPoint": "Point de basculement où acheter devient plus avantageux que louer, calculé avec précision mensuelle",
     "helpPivotPointFormula": "\\( \\text{Mois de bascule} = \\min \\{ n \\mid \\text{Cumul location}(n) > \\text{Cumul achat}(n) \\} \\)",
     "helpCumulativePurchaseCostsDesc": "Inclut tous les coûts d'achat, paiements de prêt, taxes, moins la valeur de revente et les revenus. Pendant un différé total, aucun paiement de prêt n'est comptabilisé (les intérêts sont capitalisés).",
-    "helpPivotPointDesc": "Calcul mensuel précis. Avec un différé total, la comparaison achat/location ne commence qu'à la fin du différé : le coût d'achat n'évolue pas pendant cette période puisqu'aucun paiement n'est effectué."
+    "helpPivotPointDesc": "Calcul mensuel précis. Avec un différé total, on commence à compter à partir de la date de début du différé (début du prêt) : la comparaison en cumul net est valide dès le premier mois car les intérêts capitalisés pendant le différé sont déjà répercutés dans les mensualités suivantes. Le point de bascule retenu est la date la plus tardive à partir de laquelle le cumul d'achat reste inférieur au cumul de location : le dernier croisement où, au mois précédent, la location coûte strictement moins cher que l'achat avec un cumul d'achat positif (prevRent < prevPurchase && prevPurchase > 0) et où louer devient plus cher qu'acheter. La recherche est bornée par une approximation de l'année pivot maximum au-delà de laquelle la location reste toujours plus chère en cumulé ; la phase où le cumul d'achat est négatif (effet temporaire du différé) est ignorée."
 }

@@ -48,7 +48,7 @@ describe('getReportFormValues', () => {
         expect(result.fictitiousRentRate).toBe(0.01); // 1% as a decimal
         expect(result.coOwnershipFees).toBe(0);
         expect(result.fileFees).toBe(0);
-        expect(result.maxDuration).toBe(200); // Hardcoded value
+        expect(result.maxDuration).toBe(30); // Adaptive: max(30, min(50, loanDuration 20 + 10)) = 30
     });
 
     test('handles empty values by returning NaN', () => {
@@ -113,8 +113,14 @@ describe('getReportFormValues', () => {
         expect(result.fictitiousRent).toBe(100000);
     });
 
-    test('always returns maxDuration as 200', () => {
-        const result = getReportFormValues();
-        expect(result.maxDuration).toBe(200);
+    test('returns an adaptive maxDuration below 200, based on the loan duration', () => {
+        // default loanDuration = 20 -> max(30, min(50, 30)) = 30
+        expect(getReportFormValues().maxDuration).toBe(30);
+        // longer loan -> horizon grows with the loan, capped at 50 (< 200)
+        document.getElementById('loanDuration').value = '45';
+        expect(getReportFormValues().maxDuration).toBe(50);
+        // short loan -> minimum horizon of 30
+        document.getElementById('loanDuration').value = '5';
+        expect(getReportFormValues().maxDuration).toBe(30);
     });
 });

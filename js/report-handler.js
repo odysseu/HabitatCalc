@@ -73,6 +73,16 @@ export function updateSummary(pivot, cumulativePurchase, translations = {}) {
     }
     
     document.getElementById('cumulativePurchaseDisplay').innerHTML = `<strong>${cumulativePurchase.toFixed(0)}\u00A0€</strong>`;
+
+    // Adapt the discourse when the cumulative purchase cost at the pivot is negative
+    // (e.g. with a large deferral the purchase cumulative is never above the rent
+    // cumulative except in the first year): a negative cumulative cost is a gain, not
+    // an expense, so the summary must say that buying is already more advantageous
+    const summaryPart2 = document.getElementById('summary-part2');
+    if (summaryPart2 && cumulativePurchase < 0) {
+        summaryPart2.textContent = translations.summaryPart2Gain
+            || ", l'achat est déjà plus avantageux que la location. À ce moment-là, le cumul d'achat (négatif, donc un gain) est d'environ ";
+    }
     
     // Calculate yearly and monthly averages
     const years = totalMonths / 12;
@@ -145,20 +155,17 @@ export async function generateReport() {
 
     // Generate annual data for the chart from monthly calculations
     // Note: calculateCumulativePurchaseCosts and calculateCumulativeRentCosts use 0-based monthIndex
-    // We use Math.max(0, ...) for purchase to match the behavior of calculatePurchaseLosses
-    // cumulativePurchaseRaw keeps the unclamped values so the chart can draw the curve
-    // as a dashed line when the raw (net) purchase cost is negative
+    // The purchase cumulative is NOT clamped at 0: in real life the net cumulative
+    // purchase cost can be negative (e.g. thanks to a deferral, while the property
+    // appreciates no loan payment is made). The chart draws that negative portion
+    // as a dashed line below the zero axis.
     const cumulRent = [];
     const cumulativePurchase = [];
-    const cumulativePurchaseRaw = [];
 
     for (let year = 1; year <= maxCalculatedDurationYears; year++) {
         const monthIndex = year * 12; // Convert to 0-based month index
         cumulRent.push(calculateCumulativeRentCosts(pivotParams, monthIndex));
-        // Apply max(0, ...) to match the logic of calculatePurchaseLosses
-        const purchaseCost = calculateCumulativePurchaseCosts(pivotParams, monthIndex);
-        cumulativePurchase.push(Math.max(0, purchaseCost));
-        cumulativePurchaseRaw.push(purchaseCost);
+        cumulativePurchase.push(calculateCumulativePurchaseCosts(pivotParams, monthIndex));
     }
 
     // Get cumulative purchase cost at pivot point for summary
@@ -214,19 +221,19 @@ export async function generateReport() {
     }
     simulationContainer.appendChild(createCollapsibleResultsSection(translations.reportRenting, rentingRows));
 
-    await generateChart(cumulRent, cumulativePurchase, maxCalculatedDurationYears, cumulativePurchaseRaw);
+    await generateChart(cumulRent, cumulativePurchase, maxCalculatedDurationYears);
     setupPDFDownloadSection(translations);
     // setupResetZoomButton(translations);
 }
 
 /**
  * Generates a chart comparing rent vs. purchase losses with zoom functionality.
- * The purchase curve is clamped at 0 (cumulativePurchase) but drawn as a dashed
- * line on segments where the raw value (cumulativePurchaseRaw) is negative.
+ * The purchase curve is drawn with its real (unclamped) values: segments where the
+ * cumulative purchase cost is negative are drawn below the zero axis as a dashed line.
  * @param {number[]} cumulRent - Cumulative rent costs per year
- * @param {number[]} cumulativePurchase - Cumulative purchase costs per year, clamped at 0
+ * @param {number[]} cumulativePurchase - Cumulative purchase costs per year (unclamped, may be negative)
  * @param {number} maxDuration - Number of years displayed
- * @param {number[]} [cumulativePurchaseRaw] - Unclamped purchase costs, used to dash negative segments
+ * @param {number[]} [cumulativePurchaseRaw] - Optional explicit raw series used to dash negative segments (defaults to cumulativePurchase)
  */
 export async function generateChart(cumulRent, cumulativePurchase, maxDuration, cumulativePurchaseRaw = null) {
     if (myChart) {
@@ -250,10 +257,14 @@ export async function generateChart(cumulRent, cumulativePurchase, maxDuration, 
     const purchaseFillColor = rootStyles.getPropertyValue('--graph-purchase-fill-color').trim();
     const textColor = rootStyles.getPropertyValue('--graph-text-color').trim();
 
-    // Calculate min and max values for the y-axis
+    // Calculate min and max values for the y-axis (the purchase cumulative is not
+    // clamped at 0, so negative values must remain visible below the zero axis)
     const allData = [...cumulRent, ...cumulativePurchase];
-    const yMin = Math.min(...allData) * 0.95; // 5% padding below min
-    const yMax = Math.max(...allData) * 1.05; // 5% padding above max
+    const dataMin = Math.min(...allData);
+    const dataMax = Math.max(...allData);
+    // 5% padding on each side, away from zero
+    const yMin = dataMin < 0 ? dataMin * 1.05 : dataMin * 0.95;
+    const yMax = dataMax > 0 ? dataMax * 1.05 : dataMax * 0.95;
 
     myChart = new Chart(ctx, {
         type: 'line',
@@ -273,13 +284,13 @@ export async function generateChart(cumulRent, cumulativePurchase, maxDuration, 
                     fill: true,
                     borderColor: purchaseColor,
                     backgroundColor: purchaseFillColor,
-                    // Dashed line on segments where the raw (unclamped) purchase cost is negative
+                    // Dashed line on segments where the drawn purchase cost is negative
                     // (Chart.js v4: per-segment styling goes through the dataset-level `segment` option)
                     segment: {
                         borderDash: (ctx) => {
-                            if (!cumulativePurchaseRaw) return [];
-                            const raw = cumulativePurchaseRaw[ctx.p1DataIndex];
-                            return (typeof raw === 'number' && raw < 0) ? [6, 6] : [];
+                            const series = cumulativePurchaseRaw || cumulativePurchase;
+                            const value = series[ctx.p1DataIndex];
+                            return (typeof value === 'number' && value < 0) ? [6, 6] : [];
                         }
                     }
                 }
@@ -468,16 +479,15 @@ export async function downloadPDF() {
     const maxCalculatedDurationYears = Math.max(loanDuration, Math.ceil(pivot.totalMonths / 12) + 4);
 
     // Generate annual data for the vector chart
+    // The purchase cumulative is NOT clamped at 0: negative values (temporary
+    // phase, e.g. with a deferral) are drawn below the zero axis as a dashed line
     const cumulRent = [];
     const cumulativePurchase = [];
-    const cumulativePurchaseRaw = [];
 
     for (let year = 1; year <= maxCalculatedDurationYears; year++) {
         const monthIndex = year * 12;
         cumulRent.push(calculateCumulativeRentCosts(pivotParams, monthIndex));
-        const purchaseCost = calculateCumulativePurchaseCosts(pivotParams, monthIndex);
-        cumulativePurchase.push(Math.max(0, purchaseCost));
-        cumulativePurchaseRaw.push(purchaseCost);
+        cumulativePurchase.push(calculateCumulativePurchaseCosts(pivotParams, monthIndex));
     }
     
     // For backward compatibility with PDF functions that expect repaymentYear
@@ -494,7 +504,7 @@ export async function downloadPDF() {
     addRepaymentYear(doc, translations, margin, tableSpacing, repaymentYear, pivot);
     addMonthlyBreakdownTable(doc, translations, margin, tableSpacing, borrowedAmount, interestRate, insuranceRate, loanDuration);
     addYearlyTotalsTable(doc, translations, margin, tableSpacing, borrowedAmount, interestRate, insuranceRate, loanDuration);
-    addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, cumulRent, cumulativePurchase, maxCalculatedDurationYears, pivot, translations, cumulativePurchaseRaw);
+    addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, cumulRent, cumulativePurchase, maxCalculatedDurationYears, pivot, translations);
     // doc.lastAutoTable ? doc.lastAutoTable.finalY + tableSpacing : margin + tableSpacing,
     const filename = document.getElementById('pdf-filename') ? document.getElementById('pdf-filename').value || document.getElementById('pdf-filename').placeholder : 'financial_report';
     const pdfFilename = filename.endsWith('.pdf') ? filename : filename + ".pdf";
@@ -565,7 +575,14 @@ export function setupPDFDownloadSection(translations) {
 /**
  * Extracts form values for the report.
  */
+// Simulation horizon bounds (in years): the interesting comparison window is around
+// the loan duration, so the horizon is adapted to it and stays well below the old
+// hardcoded 200 years (which made the chart show years far beyond what is useful)
+export const MIN_SIMULATION_YEARS = 30;
+export const MAX_SIMULATION_YEARS = 50;
+
 export function getReportFormValues() {
+    const loanDuration = parseInt(document.getElementById('loanDuration').value);
     return {
         price: parseFloat(document.getElementById('price').value),
         notary: parseFloat(document.getElementById('notary').value) / 100,
@@ -574,7 +591,7 @@ export function getReportFormValues() {
         contribution: parseFloat(document.getElementById('contribution').value),
         workCost: parseFloat(document.getElementById('workCost').value),
         interestRate: parseFloat(document.getElementById('interest-rate').value) / 100,
-        loanDuration: parseInt(document.getElementById('loanDuration').value),
+        loanDuration,
         deferralMonths: parseInt(document.getElementById('deferralMonths').value) || 0,
         insuranceRate: parseInt(document.getElementById('insurance-rate').value) / 100,
         fictitiousRent: parseFloat(document.getElementById('fictitiousRent').value),
@@ -586,7 +603,8 @@ export function getReportFormValues() {
         fictitiousRentRate: parseFloat(document.getElementById('fictitiousRentRate').value) / 100,
         coOwnershipFees: parseFloat(document.getElementById('coOwnership').value),
         fileFees: parseFloat(document.getElementById('file-fees').value),
-        maxDuration: 200
+        // Adaptive horizon: between MIN and MAX simulation years, around the loan duration
+        maxDuration: Math.max(MIN_SIMULATION_YEARS, Math.min(MAX_SIMULATION_YEARS, (loanDuration || 0) + 10))
     };
 }
 
@@ -802,8 +820,8 @@ export function addChartToPDF(doc, margin, availableWidth, tableSpacing) {
  * Adds a vector chart to the PDF with the given data.
  * This creates a clean, non-pixelated chart that takes half the page height.
  * Falls back to PNG image if vector drawing is not supported.
- * The purchase curve is clamped at 0 (cumulativePurchase) but drawn dashed on
- * segments where the raw value (cumulativePurchaseRaw) is negative.
+ * The purchase curve is drawn with its real (unclamped) values: segments where the
+ * cumulative purchase cost is negative are drawn below the zero axis, dashed.
  */
 export function addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, cumulRent, cumulativePurchase, maxDuration, pivot, translations, cumulativePurchaseRaw = null) {
     // Check if doc has the required vector drawing methods
@@ -846,16 +864,19 @@ export function addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, c
     const blackColor = '#000000';
     const pivotLineColor = '#000000';
     
-    // Calculate value ranges - force Y-axis to start at 0
+    // Calculate value ranges - the Y-axis extends below 0 so that negative
+    // purchase cumulative values (unclamped) remain visible
     const allValues = [...cumulRent, ...cumulativePurchase];
-    const minValue = 0; // Force Y-axis to start at 0
-    const maxValue = Math.max(...allValues, 0) * 1.05; // Ensure max is at least 0
+    const dataMin = Math.min(...allValues, 0);
+    const dataMax = Math.max(...allValues, 0);
+    const minValue = dataMin < 0 ? dataMin * 1.05 : 0; // 5% padding below the minimum
+    const maxValue = dataMax > 0 ? dataMax * 1.05 : 0; // 5% padding above the maximum
     const valueRange = maxValue - minValue;
-    
+
     // Helper functions for coordinate conversion
     const valueToY = (value) => {
         if (valueRange === 0) return chartY + chartHeight / 2;
-        // With minValue = 0, we want 0 at the bottom (chartY + chartHeight) and maxValue at the top (chartY)
+        // minValue at the bottom (chartY + chartHeight), maxValue at the top (chartY)
         return chartY + chartHeight - ((value - minValue) / valueRange * chartHeight);
     };
     const yearToX = (year) => {
@@ -913,11 +934,12 @@ export function addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, c
         doc.text(valueText, margin - textWidth - 2, yPos + 1);
     }
     
-    // Draw axes
+    // Draw axes (the horizontal axis is the zero line, which may be above the
+    // bottom of the chart when negative values are displayed)
     doc.setDrawColor(textColor);
     doc.setLineWidth(0.5);
     doc.line(margin, chartY, margin, chartY + chartHeight);        // Y-axis
-    doc.line(margin, chartY + chartHeight, margin + availableWidth, chartY + chartHeight); // X-axis
+    doc.line(margin, valueToY(0), margin + availableWidth, valueToY(0)); // X-axis (zero line)
     
     // Draw X-axis labels (years)
     doc.setFontSize(8);
@@ -934,10 +956,10 @@ export function addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, c
     doc.setLineWidth(0.5);
     
     if (cumulativePurchase.length > 0) {
-        // Draw segment by segment so that segments whose raw (unclamped) value
-        // is negative can be drawn as a dashed line while staying clamped at 0
+        // Draw segment by segment so that segments whose value is negative are
+        // drawn dashed, below the zero axis (the purchase cumulative is not clamped)
         for (let year = 2; year <= maxDuration; year++) {
-            const raw = cumulativePurchaseRaw ? cumulativePurchaseRaw[year - 1] : null;
+            const raw = cumulativePurchaseRaw ? cumulativePurchaseRaw[year - 1] : cumulativePurchase[year - 1];
             if (typeof doc.setLineDash === 'function') {
                 doc.setLineDash(typeof raw === 'number' && raw < 0 ? [2, 2] : []);
             }

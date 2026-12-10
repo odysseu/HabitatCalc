@@ -150,22 +150,23 @@ describe('Monthly precision calculations', () => {
                 maxDurationYears: 30
             };
 
-            test('a crossing occurring during the deferral is ignored: the pivot is the end of the deferral', () => {
-                // Without the deferral-aware search, rent (1000/month) would cross
-                // the constant purchase cost (8000) at month 9, i.e. inside the
-                // 24-month deferral. The comparison must start at month 24, where
-                // rent (24000) is already above the purchase cost (8000).
-                const pivot = findPivotPoint({ ...baseParams, deferralMonths: 24 });
-                expect(pivot.totalMonths).toBe(24);
-                expect(pivot.years).toBe(2);
-                expect(pivot.months).toBe(0);
+            test('a crossing occurring during the deferral is counted: counting starts at the deferral date (month 0)', () => {
+                // Counting starts at the deferral date (loan inception), not at the
+                // end of the deferral: with fileFees = 1 the purchase cost is constant
+                // at 8001 during the 24-month deferral, and rent (1000/month) crosses it
+                // at month 9 -> pivot month 8, inside the deferral. Afterwards rent
+                // grows faster than the purchase cost, so there is no later crossing.
+                const pivot = findPivotPoint({ ...baseParams, deferralMonths: 24, fileFees: 1 });
+                expect(pivot.totalMonths).toBe(8);
+                expect(pivot.years).toBe(0);
+                expect(pivot.months).toBe(8);
             });
 
-            test('the pivot is never earlier than the end of the deferral', () => {
+            test('with a 6-month deferral the crossing still happens after the deferral ends', () => {
                 // Without deferral the crossing happens at month 20 (rent 1000/month
                 // vs purchase ~8000 + ~599/month of loan payments) -> pivot month 19.
                 // With a 6-month deferral no payment is made before month 6, so the
-                // crossing happens later: month 12 -> pivot month 11, still >= 6.
+                // crossing happens later: month 12 -> pivot month 11.
                 const pivot = findPivotPoint({ ...baseParams, deferralMonths: 6 });
                 expect(pivot.totalMonths).toBeGreaterThanOrEqual(6);
                 expect(pivot.totalMonths).toBe(11);
@@ -182,6 +183,114 @@ describe('Monthly precision calculations', () => {
             test('a deferral longer than the max duration is clamped and finds no crossing', () => {
                 const pivot = findPivotPoint({ ...baseParams, deferralMonths: 1000 });
                 expect(pivot.totalMonths).toBe(30 * 12);
+            });
+
+            test('when the cumulative purchase cost is negative at the end of the deferral, the pivot is the LATEST crossing from the deferral date, with prevRent < prevPurchase && prevPurchase > 0', () => {
+                // With appreciation and no loan payment during the deferral, the
+                // cumulative purchase cost dives below zero before the deferral ends.
+                // That negative phase is only temporary: the pivot is the LATEST date
+                // (counted from the deferral date, month 0) from which the cumulative
+                // purchase cost stays below the cumulative rent cost (the last crossing
+                // where prevRent < prevPurchase && prevPurchase > 0 and rent > purchase).
+                const params = {
+                    price: 300000,
+                    notaryRate: 0.08,
+                    agencyCommissionRate: 0,
+                    fileFees: 0,
+                    contribution: 0,
+                    annualInterestRate: 0.01,
+                    loanDurationYears: 20,
+                    deferralMonths: 120, // 10 years
+                    annualInsuranceRate: 0,
+                    annualPropertyTax: 1000,
+                    annualPropertyTaxRate: 0,
+                    buyHousingTax: 0,
+                    coOwnershipFees: 0,
+                    annualAppreciationRate: 0.02,
+                    annualIncomes: 0,
+                    baseMonthlyRent: 1000,
+                    annualRentRate: 0.01,
+                    monthlyRentingPropertyTax: 0,
+                    rentingPropertyTaxRate: 0.01,
+                    maxDurationYears: 30
+                };
+                // sanity check: at the end of the 10-year deferral the cumulative
+                // purchase cost is indeed negative while renting is already more expensive
+                expect(calculateCumulativePurchaseCosts(params, 120)).toBeLessThan(0);
+                expect(calculateCumulativeRentCosts(params, 120))
+                    .toBeGreaterThan(calculateCumulativePurchaseCosts(params, 120));
+
+                const pivot = findPivotPoint(params);
+                // the pivot is NOT the end of the deferral with a negative cumulative
+                expect(pivot.totalMonths).toBeGreaterThan(120);
+                // at the pivot month: renting still strictly cheaper and cumulative
+                // purchase cost positive (prevRent < prevPurchase && prevPurchase > 0)
+                const cumulAtPivot = calculateCumulativePurchaseCosts(params, pivot.totalMonths);
+                const rentAtPivot = calculateCumulativeRentCosts(params, pivot.totalMonths);
+                expect(cumulAtPivot).toBeGreaterThan(0);
+                expect(rentAtPivot).toBeLessThan(cumulAtPivot);
+                // at the following month the crossing has happened: buying becomes
+                // more advantageous than renting (rent > purchase)
+                expect(calculateCumulativeRentCosts(params, pivot.totalMonths + 1))
+                    .toBeGreaterThan(calculateCumulativePurchaseCosts(params, pivot.totalMonths + 1));
+                // LATEST date from which purchase stays below rent: for every later
+                // month up to the max duration, cumulative purchase < cumulative rent
+                for (let m = pivot.totalMonths + 1; m <= params.maxDurationYears * 12; m++) {
+                    expect(calculateCumulativePurchaseCosts(params, m))
+                        .toBeLessThan(calculateCumulativeRentCosts(params, m));
+                }
+            });
+
+            test('when the purchase cumulative is never above the rent cumulative except in the first year, the pivot is found during the deferral (from the deferral date), not at its end', () => {
+                // Large deferral + strong appreciation: the cumulative purchase cost
+                // drops below the cumulative rent cost during the first year and never
+                // goes back above. Counting starts at the deferral date (month 0), so
+                // the pivot is that early crossing (month 10), not the end of the
+                // 10-year deferral and not the max duration.
+                const params = {
+                    price: 300000,
+                    notaryRate: 0.08,
+                    agencyCommissionRate: 0,
+                    fileFees: 0,
+                    contribution: 0,
+                    annualInterestRate: 0.01,
+                    loanDurationYears: 20,
+                    deferralMonths: 120, // 10 years
+                    annualInsuranceRate: 0,
+                    annualPropertyTax: 1000,
+                    annualPropertyTaxRate: 0,
+                    buyHousingTax: 0,
+                    coOwnershipFees: 0,
+                    annualAppreciationRate: 0.05,
+                    annualIncomes: 0,
+                    baseMonthlyRent: 1000,
+                    annualRentRate: 0.01,
+                    monthlyRentingPropertyTax: 0,
+                    rentingPropertyTaxRate: 0.01,
+                    maxDurationYears: 30
+                };
+                // sanity check: after the first year, purchase < rent everywhere
+                for (let m = 24; m <= params.maxDurationYears * 12; m++) {
+                    expect(calculateCumulativePurchaseCosts(params, m))
+                        .toBeLessThan(calculateCumulativeRentCosts(params, m));
+                }
+
+                const pivot = findPivotPoint(params);
+                // the pivot is the early crossing found during the deferral (month 10),
+                // NOT the end of the 10-year deferral (120) and NOT the max duration
+                expect(pivot.totalMonths).toBe(10);
+                expect(pivot.totalMonths).toBeLessThan(120);
+                // positive cumulative at the pivot, crossing into rent > purchase
+                const cumulAtPivot = calculateCumulativePurchaseCosts(params, pivot.totalMonths);
+                expect(cumulAtPivot).toBeGreaterThan(0);
+                expect(calculateCumulativeRentCosts(params, pivot.totalMonths)).toBeLessThan(cumulAtPivot);
+                expect(calculateCumulativeRentCosts(params, pivot.totalMonths + 1))
+                    .toBeGreaterThan(calculateCumulativePurchaseCosts(params, pivot.totalMonths + 1));
+                // and purchase stays below rent for every later month
+                for (let m = pivot.totalMonths + 1; m <= params.maxDurationYears * 12; m++) {
+                    expect(calculateCumulativePurchaseCosts(params, m))
+                        .toBeLessThan(calculateCumulativeRentCosts(params, m));
+                }
             });
         });
     });
