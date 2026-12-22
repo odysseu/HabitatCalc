@@ -6,7 +6,7 @@
   "start_url": "/HabitatCalc/",
   "display": "standalone",
   "theme_color": "#000000",
-  "background_color": "#ffffff",
+  "background_color": "#1e2a38",
   "icons": [
     {
       "src": "logos/home-logo-dark-v3.png",

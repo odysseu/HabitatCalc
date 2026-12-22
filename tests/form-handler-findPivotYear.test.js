@@ -34,8 +34,10 @@ describe('findPivotYear', () => {
         0.01 // rentingPropertyTaxRate
       );
       expect(pivotYear).toBeGreaterThan(0);
-      // Updated expected value after correcting the geometric series formula for rent
-      expect(pivotYear).toBe(12);
+      // The additional incomes during purchase only reduce the buy side, so buying
+      // becomes advantageous earlier than when incomes were deducted from both sides
+      // (which left the crossing unchanged at 12)
+      expect(pivotYear).toBe(5);
     });
   });
 });

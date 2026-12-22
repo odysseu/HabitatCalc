@@ -103,10 +103,14 @@ describe('generateChart', () => {
     expect(ChartMock).toHaveBeenCalledTimes(1);
     const chartConfig = ChartMock.mock.calls[0][1];
 
-    // Check datasets
+    // Check datasets: buying first (legend on top), renting under it; each dataset is
+    // wired to its own color variable (rent=blue, purchase=red in css/styles.css,
+    // the mock here uses placeholder hues to verify the wiring)
     expect(chartConfig.data.datasets.length).toBe(2);
-    expect(chartConfig.data.datasets[0].label).toBe('Cumul des dépenses locatives');
-    expect(chartConfig.data.datasets[1].label).toBe('Cumul des pertes d\'achat');
+    expect(chartConfig.data.datasets[0].label).toBe('Cumul des pertes d\'achat');
+    expect(chartConfig.data.datasets[1].label).toBe('Cumul des dépenses locatives');
+    expect(chartConfig.data.datasets[0].borderColor).toBe('#0000ff'); // --graph-purchase-color
+    expect(chartConfig.data.datasets[1].borderColor).toBe('#ff0000'); // --graph-rent-color
 
     // Check scales
     expect(chartConfig.options.scales.y.min).toBeLessThan(Math.min(...cumulRent, ...cumulativePurchase));
@@ -123,6 +127,24 @@ describe('generateChart', () => {
     expect(global.Hammer.Manager).toHaveBeenCalledWith(mockCanvas);
   });
 
+  test('tooltip sorts items biggest value first', async () => {
+    const cumulRent = Array(5).fill(12000);
+    const cumulativePurchase = [15000, 12000, -3000, -500, 8000];
+
+    await generateChart(cumulRent, cumulativePurchase, 5);
+
+    const chartConfig = ChartMock.mock.calls[ChartMock.mock.calls.length - 1][1];
+    const tooltip = chartConfig.options.plugins.tooltip;
+    expect(typeof tooltip.itemSort).toBe('function');
+    const items = [
+      { parsed: { y: 100 } },
+      { parsed: { y: 500 } },
+      { parsed: { y: -50 } }
+    ];
+    const sorted = [...items].sort(tooltip.itemSort);
+    expect(sorted.map(i => i.parsed.y)).toEqual([500, 100, -50]);
+  });
+
   test('purchase curve is dashed on segments where the value is negative (drawn below zero), solid otherwise', async () => {
     const cumulRent = Array(5).fill(12000);
     const cumulativePurchase = [15000, 12000, -3000, -500, 8000]; // unclamped: negative portion visible below the zero axis
@@ -131,7 +153,7 @@ describe('generateChart', () => {
     await generateChart(cumulRent, cumulativePurchase, maxDuration);
 
     const chartConfig = ChartMock.mock.calls[ChartMock.mock.calls.length - 1][1];
-    const purchaseDataset = chartConfig.data.datasets[1];
+    const purchaseDataset = chartConfig.data.datasets[0]; // buying is the first dataset (legend on top)
     // values are NOT clamped at 0 anymore: the negative portion is drawn as-is
     expect(purchaseDataset.data).toEqual([15000, 12000, -3000, -500, 8000]);
     // the y-axis extends below zero so the negative portion stays visible
@@ -152,7 +174,7 @@ describe('generateChart', () => {
     await generateChart(cumulRent, cumulativePurchase, 5);
 
     const chartConfig = ChartMock.mock.calls[ChartMock.mock.calls.length - 1][1];
-    const purchaseDataset = chartConfig.data.datasets[1];
+    const purchaseDataset = chartConfig.data.datasets[0]; // buying is the first dataset (legend on top)
     expect(purchaseDataset.data).toEqual([15000, 12000, 11000, 9000, 8000]);
     expect(purchaseDataset.segment.borderDash({ p1DataIndex: 2 })).toEqual([]);
   });

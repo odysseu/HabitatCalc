@@ -331,6 +331,130 @@ describe('Monthly precision calculations', () => {
         });
     });
 
+    describe('Additional incomes during purchase only apply to the buy scenario', () => {
+        const params = {
+            price: 300000,
+            notaryRate: 0.08,
+            agencyCommissionRate: 0,
+            fileFees: 0,
+            contribution: 0,
+            annualInterestRate: 0.01,
+            loanDurationYears: 20,
+            annualInsuranceRate: 0,
+            annualPropertyTax: 1000,
+            annualPropertyTaxRate: 0,
+            buyHousingTax: 0,
+            coOwnershipFees: 0,
+            annualAppreciationRate: 0.02,
+            annualIncomes: 0,
+            baseMonthlyRent: 1000,
+            annualRentRate: 0.01,
+            monthlyRentingPropertyTax: 0,
+            rentingPropertyTaxRate: 0.01,
+            maxDurationYears: 30
+        };
+
+        test('calculateCumulativeRentCosts ignores the incomes (they are purchase-only)', () => {
+            const without = calculateCumulativeRentCosts({ ...params, annualIncomes: 0 }, 120);
+            const withIncomes = calculateCumulativeRentCosts({ ...params, annualIncomes: 48000 }, 120);
+            expect(withIncomes).toBe(without);
+        });
+
+        test('calculateCumulativePurchaseCosts still deducts the incomes', () => {
+            const without = calculateCumulativePurchaseCosts({ ...params, annualIncomes: 0 }, 120);
+            const withIncomes = calculateCumulativePurchaseCosts({ ...params, annualIncomes: 48000 }, 120);
+            // 120 months = 10 years of the 48000 €/year income
+            expect(without - withIncomes).toBeCloseTo(48000 * 10, 6);
+        });
+
+        test('the pivot comes earlier when the buyer has additional incomes', () => {
+            const pivotWithout = findPivotPoint({ ...params, annualIncomes: 0 });
+            const pivotWith = findPivotPoint({ ...params, annualIncomes: 48000 });
+            expect(pivotWith.totalMonths).toBeLessThan(pivotWithout.totalMonths);
+        });
+    });
+
+    describe('Income deferral (additional incomes start later)', () => {
+        const params = {
+            price: 300000,
+            notaryRate: 0.08,
+            agencyCommissionRate: 0,
+            fileFees: 0,
+            contribution: 0,
+            annualInterestRate: 0.01,
+            loanDurationYears: 20,
+            annualInsuranceRate: 0,
+            annualPropertyTax: 1000,
+            annualPropertyTaxRate: 0,
+            buyHousingTax: 0,
+            coOwnershipFees: 0,
+            annualAppreciationRate: 0.02,
+            annualIncomes: 12000, // 1000 €/month once started
+            baseMonthlyRent: 1000,
+            annualRentRate: 0.01,
+            monthlyRentingPropertyTax: 0,
+            rentingPropertyTaxRate: 0.01,
+            maxDurationYears: 30
+        };
+
+        test('no income is counted during the deferral months', () => {
+            const withDeferral = calculateCumulativePurchaseCosts({ ...params, incomeDeferralMonths: 12 }, 12);
+            const noIncomes = calculateCumulativePurchaseCosts({ ...params, annualIncomes: 0 }, 12);
+            // at month 12 with a 12-month deferral, no income has been counted yet
+            expect(withDeferral).toBeCloseTo(noIncomes, 6);
+        });
+
+        test('incomes are counted only after the deferral', () => {
+            const at24 = calculateCumulativePurchaseCosts({ ...params, incomeDeferralMonths: 12 }, 24);
+            const at24NoDeferral = calculateCumulativePurchaseCosts(params, 24);
+            const noIncomes24 = calculateCumulativePurchaseCosts({ ...params, annualIncomes: 0 }, 24);
+            // with a 12-month deferral, at month 24 only 12 months of incomes are counted
+            expect(noIncomes24 - at24).toBeCloseTo(12000, 6); // 12 months x 1000 €/mois
+            expect(noIncomes24 - at24NoDeferral).toBeCloseTo(24000, 6); // 24 months x 1000 €/mois
+            expect(at24).toBeGreaterThan(at24NoDeferral); // deferral delays the income -> higher cumulative cost
+        });
+
+        test('a longer income deferral pushes the pivot later', () => {
+            const pivotNoDeferral = findPivotPoint(params);
+            const pivotDeferred = findPivotPoint({ ...params, incomeDeferralMonths: 24 });
+            expect(pivotDeferred.totalMonths).toBeGreaterThanOrEqual(pivotNoDeferral.totalMonths);
+        });
+
+        test('per-income deferral: each income is counted only after its own deferral', () => {
+            // two incomes of 6000 €/year each; the second starts 12 months later
+            const withPerIncome = calculateCumulativePurchaseCosts({
+                ...params,
+                annualIncomes: 0,
+                incomes: [
+                    { annualIncome: 6000, deferralMonths: 0 },
+                    { annualIncome: 6000, deferralMonths: 12 }
+                ]
+            }, 24);
+            // at month 24: income 1 counted for 24 months, income 2 only for 12 months
+            const expected = calculateCumulativePurchaseCosts({ ...params, annualIncomes: 0 }, 24)
+                - (6000 / 12) * 24 - (6000 / 12) * 12;
+            expect(withPerIncome).toBeCloseTo(expected, 6);
+            // during the first 12 months only the first income is counted
+            const at12 = calculateCumulativePurchaseCosts({
+                ...params,
+                annualIncomes: 0,
+                incomes: [
+                    { annualIncome: 6000, deferralMonths: 0 },
+                    { annualIncome: 6000, deferralMonths: 12 }
+                ]
+            }, 12);
+            const at12NoIncomes = calculateCumulativePurchaseCosts({ ...params, annualIncomes: 0 }, 12);
+            expect(at12NoIncomes - at12).toBeCloseTo(6000, 6); // 12 months x 500 €/mois
+        });
+
+        test('per-income deferral pushes the pivot later than no deferral', () => {
+            const base = { ...params, annualIncomes: 0, incomes: [{ annualIncome: 12000, deferralMonths: 0 }] };
+            const pivotNoDeferral = findPivotPoint(base);
+            const pivotDeferred = findPivotPoint({ ...params, annualIncomes: 0, incomes: [{ annualIncome: 12000, deferralMonths: 24 }] });
+            expect(pivotDeferred.totalMonths).toBeGreaterThanOrEqual(pivotNoDeferral.totalMonths);
+        });
+    });
+
     describe('Annual evolution calculation', () => {
         test('annual evolution: year 1 should be 12000', () => {
             // With annual compounding (not monthly)

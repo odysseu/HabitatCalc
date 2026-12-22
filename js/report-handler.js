@@ -1,6 +1,6 @@
 let myChart = null; // Global variable to store the chart instance
 import { 
-    calculateMonthlyPayment, extractIncomes, calculateAPR, 
+    calculateMonthlyPayment, extractIncomes, extractIncomesDetails, calculateAPR, 
     findPivotYear, calculateRentLosses, calculatePurchaseLosses,
     findPivotPoint, calculateCumulativeRentCosts, calculateCumulativePurchaseCosts
 } from './form-handler.js';
@@ -102,7 +102,7 @@ export async function generateReport() {
         interestRate, loanDuration, insuranceRate, fictitiousRent,
         buyHousingTax, rentingHousingTax, propertyTax, fictitiousRentRate,
         propertyTaxRate, coOwnershipFees, fileFees, maxDuration, rentingPropertyTaxRate,
-        workCost, deferralMonths
+        workCost, deferralMonths, noResale
     } = getReportFormValues();
 
     const { notaryFees, agencyCommissionFees, purchaseTotal, borrowedAmount } = calculatePurchaseTotals(price, notary, agencyCommission, fileFees, contribution, workCost);
@@ -115,6 +115,7 @@ export async function generateReport() {
     const loanTotalCost = monthlyPayment * effectiveLoanMonths;
     const totalInterestCost = loanTotalCost - borrowedAmount;
     const cumulIncomes = extractIncomes();
+    const incomeDetails = extractIncomesDetails();
     const cumulMonthlyIncomes = cumulIncomes / 12;
     const APR = calculateAPR();
 
@@ -140,6 +141,9 @@ export async function generateReport() {
         coOwnershipFees: safe(coOwnershipFees),
         annualAppreciationRate: safe(appreciationRate),
         annualIncomes: safe(cumulIncomes),
+        // Per-income deferral: each additional income starts after its own deferral
+        incomes: incomeDetails.map(d => ({ annualIncome: safe(d.annualIncome), deferralMonths: Math.max(0, Math.round(d.deferralMonths || 0)) })),
+        noResale: !!noResale,
         baseMonthlyRent: safe(fictitiousRent),
         annualRentRate: safe(fictitiousRentRate),
         monthlyRentingPropertyTax: safe(rentingHousingTax) / 12,
@@ -147,8 +151,9 @@ export async function generateReport() {
         maxDurationYears: safe(maxDuration)
     };
 
-    // Find pivot point with monthly precision
-    const pivot = findPivotPoint(pivotParams);
+    // Find pivot point with monthly precision; the horizon is extended when no
+    // crossing is found within the base horizon (e.g. when the property is kept)
+    const pivot = findPivotPointAdaptive(pivotParams);
     
     // Calculate maximum duration to display (in years)
     const maxCalculatedDurationYears = Math.max(loanDuration, Math.ceil(pivot.totalMonths / 12) + 4);
@@ -180,20 +185,45 @@ export async function generateReport() {
     simulationContainer.innerHTML = '';
     simulationContainer.appendChild(createSectionTitle(translations.reportTitle));
 
+    // "Choices" section first: it states the decisions the simulation is based on
+    // (resale or not, additional incomes during purchase, total deferral), so that a
+    // printed report is self-explanatory for a bank or a broker
+    const deferralMonthsRounded = Math.max(0, Math.round(safe(deferralMonths)));
+    // Per-income deferral summary: only the incomes that actually have a deferral
+    const incomeDeferralText = incomeDetails
+        .map((d, i) => ({ d, label: `${translations.choiceIncomesLabel || 'Revenus'} ${i + 1}` }))
+        .filter(x => x.d.deferralMonths > 0)
+        .map(x => `${x.label}: ${Math.max(0, Math.round(x.d.deferralMonths))}\u00A0${translations.months || 'mois'}`)
+        .join(', ');
+    const choicesRows = [
+        { label: translations.choiceResaleLabel, value: `<strong>${noResale ? (translations.choiceResaleNoDesc || 'Non') : (translations.choiceResaleYesDesc || 'Oui')}</strong>` },
+        { label: translations.choiceIncomesLabel, value: cumulMonthlyIncomes > 0 ? `<strong>${cumulMonthlyIncomes.toFixed(2)}\u00A0€/${translations.month || 'mois'}</strong>` : (translations.choiceNoIncomes || 'Aucun') },
+        { label: translations.choiceDeferralLabel, value: `<strong>${deferralMonthsRounded}\u00A0${translations.months || 'mois'}</strong>` },
+        { label: translations.choiceIncomeDeferralLabel, value: `<strong>${incomeDeferralText || `0\u00A0${translations.months || 'mois'}`}</strong>` }
+    ];
+    simulationContainer.appendChild(createCollapsibleResultsSection(translations.reportChoices, choicesRows));
+
+    const purchaseRows = [
+        { label: translations.reportPrice, value: `<strong>${price.toFixed(2)}\u00A0€</strong>` },
+        { label: translations.reportNotaryFees, value: `<strong>${notaryFees.toFixed(2)}\u00A0€</strong>` },
+        { label: translations.reportAgencyCommission, value: `<strong>${agencyCommissionFees.toFixed(2)}\u00A0€</strong>` },
+        { label: translations.reportWorkCost, value: `<strong>${workCost.toFixed(2)}\u00A0€</strong>` },
+        { label: translations.reportPurchaseTotal, value: `<strong>${purchaseTotal.toFixed(2)}\u00A0€</strong>` },
+        { label: translations.reportCoOwnership, value: `<strong>${coOwnershipFees.toFixed(2)}\u00A0€</strong>` },
+        { label: translations.reportBuyHousingTax, value: `<strong>${buyHousingTax.toFixed(2)}\u00A0€</strong>` },
+        { label: translations.reportPropertyTax, value: `<strong>${propertyTax.toFixed(2)}\u00A0€</strong>` },
+        { label: translations.reportPropertyTaxRate, value: `${(propertyTaxRate * 100).toFixed(2)}\u00A0%` },
+        { label: translations.reportAppreciationRate, value: `${(appreciationRate * 100).toFixed(2)}\u00A0%` }
+    ];
+    // The additional incomes during purchase are part of the "buy" scenario:
+    // they are deducted from the cumulative purchase cost, so show them here too
+    if (cumulMonthlyIncomes > 0) {
+        purchaseRows.push({ label: translations.reportMonthlyAgregatedIncome, value: `<strong>${cumulMonthlyIncomes.toFixed(2)}\u00A0€</strong>` });
+    }
+    purchaseRows.push({ label: translations.reportResale, value: `<strong>${noResale ? (translations.no || 'Non') : (translations.yes || 'Oui')}</strong>` });
     simulationContainer.appendChild(createCollapsibleResultsSection(
         translations.reportPurchase,
-        [
-            { label: translations.reportPrice, value: `<strong>${price.toFixed(2)}\u00A0€</strong>` },
-            { label: translations.reportNotaryFees, value: `<strong>${notaryFees.toFixed(2)}\u00A0€</strong>` },
-            { label: translations.reportAgencyCommission, value: `<strong>${agencyCommissionFees.toFixed(2)}\u00A0€</strong>` },
-            { label: translations.reportWorkCost, value: `<strong>${workCost.toFixed(2)}\u00A0€</strong>` },
-            { label: translations.reportPurchaseTotal, value: `<strong>${purchaseTotal.toFixed(2)}\u00A0€</strong>` },
-            { label: translations.reportCoOwnership, value: `<strong>${coOwnershipFees.toFixed(2)}\u00A0€</strong>` },
-            { label: translations.reportBuyHousingTax, value: `<strong>${buyHousingTax.toFixed(2)}\u00A0€</strong>` },
-            { label: translations.reportPropertyTax, value: `<strong>${propertyTax.toFixed(2)}\u00A0€</strong>` },
-            { label: translations.reportPropertyTaxRate, value: `${(propertyTaxRate * 100).toFixed(2)}\u00A0%` },
-            { label: translations.reportAppreciationRate, value: `${(appreciationRate * 100).toFixed(2)}\u00A0%` }
-        ]
+        purchaseRows
     ));
 
     simulationContainer.appendChild(createCollapsibleResultsSection(
@@ -211,14 +241,13 @@ export async function generateReport() {
         ]
     ));
 
+    // The additional incomes during purchase only apply to the buy scenario, so they
+    // are shown in the purchase section above, not here in the renting section
     const rentingRows = [
         { label: translations.reportFictitiousMonthlyRent, value: `<strong>${fictitiousRent.toFixed(2)}\u00A0€</strong>` },
         { label: translations.reportFictitiousRentEvolutionRate, value: `${(fictitiousRentRate * 100).toFixed(2)}\u00A0%` },
         { label: translations.reportRentingHousingTax, value: `<strong>${rentingHousingTax.toFixed(2)}\u00A0€</strong>` }
     ];
-    if (cumulMonthlyIncomes > 0) {
-        rentingRows.push({ label: translations.reportMonthlyAgregatedIncome, value: `<strong>${cumulMonthlyIncomes.toFixed(2)}\u00A0€</strong>` });
-    }
     simulationContainer.appendChild(createCollapsibleResultsSection(translations.reportRenting, rentingRows));
 
     await generateChart(cumulRent, cumulativePurchase, maxCalculatedDurationYears);
@@ -272,13 +301,8 @@ export async function generateChart(cumulRent, cumulativePurchase, maxDuration, 
             labels,
             datasets: [
                 {
-                    label: translations.reportRentalCumulativeExpenses,
-                    data: cumulRent,
-                    fill: true,
-                    borderColor: rentColor,
-                    backgroundColor: rentFillColor
-                },
-                {
+                    // Buying first so its legend is on top; colors match the PDF report:
+                    // red for buying, blue for renting
                     label: translations.reportCumulPurchaseLosses,
                     data: cumulativePurchase,
                     fill: true,
@@ -293,6 +317,13 @@ export async function generateChart(cumulRent, cumulativePurchase, maxDuration, 
                             return (typeof value === 'number' && value < 0) ? [6, 6] : [];
                         }
                     }
+                },
+                {
+                    label: translations.reportRentalCumulativeExpenses,
+                    data: cumulRent,
+                    fill: true,
+                    borderColor: rentColor,
+                    backgroundColor: rentFillColor
                 }
             ]
         },
@@ -336,7 +367,9 @@ export async function generateChart(cumulRent, cumulativePurchase, maxDuration, 
                     color: textColor
                 },
                 tooltip: {
-                    usePointStyle: true
+                    usePointStyle: true,
+                    // Show the biggest value first in the tooltip
+                    itemSort: (a, b) => b.parsed.y - a.parsed.y
                 },
                 zoom: {
                     zoom: {
@@ -447,7 +480,7 @@ export async function downloadPDF() {
         interestRate, loanDuration, insuranceRate, fictitiousRent,
         buyHousingTax, rentingHousingTax, propertyTax, fictitiousRentRate,
         propertyTaxRate, coOwnershipFees, fileFees, maxDuration, rentingPropertyTaxRate,
-        workCost, deferralMonths
+        workCost, deferralMonths, noResale
     } = getReportFormValues();
 
     const { notaryFees, agencyCommissionFees, purchaseTotal, borrowedAmount } = calculatePurchaseTotals(price, notary, agencyCommission, fileFees, contribution, workCost);
@@ -456,7 +489,8 @@ export async function downloadPDF() {
     const capitalizedBorrowedAmount = borrowedAmount * Math.pow(1 + interestRate / 12, deferralMonths);
     const monthlyPayment = calculateMonthlyPayment(capitalizedBorrowedAmount, effectiveLoanMonths / 12, interestRate, insuranceRate);
     const cumulIncomes = extractIncomes();
-    
+    const incomeDetails = extractIncomesDetails();
+
     // Ensure all values are valid numbers (not NaN)
     const safe = (val) => (typeof val === 'number' && !isNaN(val) && isFinite(val)) ? val : 0;
     
@@ -478,6 +512,9 @@ export async function downloadPDF() {
         coOwnershipFees: safe(coOwnershipFees),
         annualAppreciationRate: safe(appreciationRate),
         annualIncomes: safe(cumulIncomes),
+        // Per-income deferral: each additional income starts after its own deferral
+        incomes: incomeDetails.map(d => ({ annualIncome: safe(d.annualIncome), deferralMonths: Math.max(0, Math.round(d.deferralMonths || 0)) })),
+        noResale: !!noResale,
         baseMonthlyRent: safe(fictitiousRent),
         annualRentRate: safe(fictitiousRentRate),
         monthlyRentingPropertyTax: safe(rentingHousingTax) / 12,
@@ -485,8 +522,8 @@ export async function downloadPDF() {
         maxDurationYears: safe(maxDuration)
     };
 
-    const pivot = findPivotPoint(pivotParams);
-    
+    const pivot = findPivotPointAdaptive(pivotParams);
+
     // Calculate maximum duration to display (in years)
     const maxCalculatedDurationYears = Math.max(loanDuration, Math.ceil(pivot.totalMonths / 12) + 4);
 
@@ -506,13 +543,20 @@ export async function downloadPDF() {
     const repaymentYear = pivot.years + (pivot.months > 0 ? 1 : 0);
 
     addPDFHeader(doc, translations, margin);
-    addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate);
+    const pdfCumulMonthlyIncomes = cumulIncomes / 12;
+    // Per-income deferral summary for the choices table
+    const pdfIncomeDeferralText = incomeDetails
+        .map((d, i) => ({ d, label: `${translations.choiceIncomesLabel || 'Incomes'} ${i + 1}` }))
+        .filter(x => x.d.deferralMonths > 0)
+        .map(x => `${x.label}: ${Math.max(0, Math.round(x.d.deferralMonths))} ${translations.months || 'mois'}`)
+        .join(', ');
+    addChoicesTable(doc, translations, margin, tableSpacing, !!noResale, pdfCumulMonthlyIncomes, deferralMonths, pdfIncomeDeferralText);
+    addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate, pdfCumulMonthlyIncomes, !!noResale);
     const loanTotalCost = monthlyPayment * effectiveLoanMonths;
     const totalInterestCost = loanTotalCost - borrowedAmount;
     const APR = calculateAPR();
     addLoanTable(doc, translations, margin, tableSpacing, contribution, borrowedAmount, interestRate, insuranceRate, APR, deferralMonths, monthlyPayment, totalInterestCost, loanTotalCost);
-    const cumulMonthlyIncomes = cumulIncomes / 12;
-    addRentingTable(doc, translations, margin, tableSpacing, fictitiousRent, fictitiousRentRate, rentingHousingTax, cumulMonthlyIncomes);
+    addRentingTable(doc, translations, margin, tableSpacing, fictitiousRent, fictitiousRentRate, rentingHousingTax);
     addRepaymentYear(doc, translations, margin, tableSpacing, repaymentYear, pivot);
     addMonthlyBreakdownTable(doc, translations, margin, tableSpacing, borrowedAmount, interestRate, insuranceRate, loanDuration);
     addYearlyTotalsTable(doc, translations, margin, tableSpacing, borrowedAmount, interestRate, insuranceRate, loanDuration);
@@ -592,9 +636,36 @@ export function setupPDFDownloadSection(translations) {
 // hardcoded 200 years (which made the chart show years far beyond what is useful)
 export const MIN_SIMULATION_YEARS = 30;
 export const MAX_SIMULATION_YEARS = 50;
+// Hard cap for the pivot search: when no crossing is found within the base horizon
+// (e.g. when the buyer never resells the property, the crossing can be much later than
+// 30 years), the horizon is progressively extended up to this cap so that the
+// crossing is still found and drawn on the graph
+export const MAX_PIVOT_HORIZON_YEARS = 100;
+
+/**
+ * Finds the pivot point, extending the search horizon when no crossing is found within
+ * the base horizon. Without the resale deduction (buyer keeps the property), the
+ * cumulative purchase cost keeps growing with taxes while rent grows geometrically, so
+ * the crossing can lie far beyond the base horizon (e.g. ~47 years with default
+ * values instead of the 30-year cap). The horizon is doubled (up to
+ * MAX_PIVOT_HORIZON_YEARS) until a crossing is found or the cap is reached.
+ * @param {Object} pivotParams - Same parameters as findPivotPoint (maxDurationYears = base horizon)
+ * @returns {Object} Pivot point { years, months, totalMonths }
+ */
+export function findPivotPointAdaptive(pivotParams) {
+    let horizonYears = pivotParams.maxDurationYears;
+    let pivot = findPivotPoint({ ...pivotParams, maxDurationYears: horizonYears });
+    // totalMonths == horizon*12 means no crossing was found within the horizon
+    while (pivot.totalMonths >= horizonYears * 12 && horizonYears < MAX_PIVOT_HORIZON_YEARS) {
+        horizonYears = Math.min(horizonYears * 2, MAX_PIVOT_HORIZON_YEARS);
+        pivot = findPivotPoint({ ...pivotParams, maxDurationYears: horizonYears });
+    }
+    return pivot;
+}
 
 export function getReportFormValues() {
     const loanDuration = parseInt(document.getElementById('loanDuration').value);
+    const noResaleElement = document.getElementById('no-resale');
     return {
         price: parseFloat(document.getElementById('price').value),
         notary: parseFloat(document.getElementById('notary').value) / 100,
@@ -615,6 +686,8 @@ export function getReportFormValues() {
         fictitiousRentRate: parseFloat(document.getElementById('fictitiousRentRate').value) / 100,
         coOwnershipFees: parseFloat(document.getElementById('coOwnership').value),
         fileFees: parseFloat(document.getElementById('file-fees').value),
+        // Buyer's choice: when checked, the property is never resold (resale value not deducted)
+        noResale: noResaleElement ? noResaleElement.checked : false,
         // Adaptive horizon: between MIN and MAX simulation years, around the loan duration
         maxDuration: Math.max(MIN_SIMULATION_YEARS, Math.min(MAX_SIMULATION_YEARS, (loanDuration || 0) + 10))
     };
@@ -634,24 +707,30 @@ export function calculatePurchaseTotals(price, notary, agencyCommission, fileFee
 /**
  * Adds the purchase table to the PDF.
  */
-export function addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate) {
+export function addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate, cumulMonthlyIncomes = 0, noResale = false) {
     doc.setFontSize(10);
+    const body = [
+        [translations.reportPrice, `${price.toFixed(2)} €`],
+        [translations.reportNotaryFees, `${notaryFees.toFixed(2)} €`],
+        [translations.reportAgencyCommission, `${agencyCommissionFees.toFixed(2)} €`],
+        [translations.reportfileFees, `${fileFees.toFixed(2)} €`],
+        [translations.reportWorkCost, `${workCost.toFixed(2)} €`],
+        [translations.reportPurchaseTotal, `${purchaseTotal.toFixed(2)} €`],
+        [translations.reportPropertyTax, `${propertyTax.toFixed(0)} €`],
+        [translations.reportPropertyTaxRate, `${(propertyTaxRate * 100).toFixed(2)} %`],
+        [translations.reportBuyHousingTax, `${buyHousingTax.toFixed(0)} €`],
+        [translations.reportCoOwnership, `${coOwnershipFees.toFixed(2)} €`],
+        [translations.reportAppreciationRate, `${(appreciationRate * 100).toFixed(2)} %`]
+    ];
+    // Additional incomes during purchase are part of the "buy" scenario
+    if (cumulMonthlyIncomes > 0) {
+        body.push([translations.reportMonthlyAgregatedIncome, `${cumulMonthlyIncomes.toFixed(2)} €`]);
+    }
+    body.push([translations.reportResale, noResale ? (translations.no || 'Non') : (translations.yes || 'Oui')]);
     doc.autoTable({
         startY: doc.lastAutoTable ? doc.lastAutoTable.finalY + tableSpacing : margin + tableSpacing,
         head: [[translations.reportPurchase, translations.reportValue]],
-        body: [
-            [translations.reportPrice, `${price.toFixed(2)} €`],
-            [translations.reportNotaryFees, `${notaryFees.toFixed(2)} €`],
-            [translations.reportAgencyCommission, `${agencyCommissionFees.toFixed(2)} €`],
-            [translations.reportfileFees, `${fileFees.toFixed(2)} €`],
-            [translations.reportWorkCost, `${workCost.toFixed(2)} €`],
-            [translations.reportPurchaseTotal, `${purchaseTotal.toFixed(2)} €`],
-            [translations.reportPropertyTax, `${propertyTax.toFixed(0)} €`],
-            [translations.reportPropertyTaxRate, `${(propertyTaxRate * 100).toFixed(2)} %`],
-            [translations.reportBuyHousingTax, `${buyHousingTax.toFixed(0)} €`],
-            [translations.reportCoOwnership, `${coOwnershipFees.toFixed(2)} €`],
-            [translations.reportAppreciationRate, `${(appreciationRate * 100).toFixed(2)} %`]
-        ],
+        body,
         styles: { fontSize: 10, cellPadding: 0.5, overflow: 'linebreak', halign: 'left', valign: 'middle', lineWidth: 0.1 },
         headStyles: { fontStyle: 'bold' }
     });
@@ -683,7 +762,9 @@ export function addLoanTable(doc, translations, margin, tableSpacing, contributi
 /**
  * Adds the renting table to the PDF.
  */
-export function addRentingTable(doc, translations, margin, tableSpacing, fictitiousRent, fictitiousRentRate, rentingHousingTax, cumulMonthlyIncomes) {
+export function addRentingTable(doc, translations, margin, tableSpacing, fictitiousRent, fictitiousRentRate, rentingHousingTax) {
+    // The additional incomes during purchase only apply to the buy scenario: they are
+    // shown in the purchase table (addPurchaseTable), not here
     doc.autoTable({
         startY: doc.lastAutoTable ? doc.lastAutoTable.finalY + tableSpacing : margin + tableSpacing,
         head: [[translations.reportRenting, translations.reportValue]],
@@ -695,16 +776,27 @@ export function addRentingTable(doc, translations, margin, tableSpacing, fictiti
         styles: { fontSize: 10, cellPadding: 0.5, overflow: 'linebreak', halign: 'left', valign: 'middle', lineWidth: 0.1 },
         headStyles: { fontStyle: 'bold' }
     });
+}
 
-    if (cumulMonthlyIncomes > 0) {
-        doc.autoTable({
-            startY: doc.lastAutoTable ? doc.lastAutoTable.finalY + tableSpacing : margin + tableSpacing,
-            head: [[translations.reportMonthlyAgregatedIncome, translations.reportValue]],
-            body: [[translations.reportMonthlyAgregatedIncome, `${cumulMonthlyIncomes.toFixed(2)} €`]],
-            styles: { fontSize: 10, cellPadding: 0.5, overflow: 'linebreak', halign: 'left', valign: 'middle', lineWidth: 0.1 },
-            headStyles: { fontStyle: 'bold' }
-        });
-    }
+/**
+ * Adds the "simulation choices" table to the PDF: the decisions the simulation is
+ * based on (resale or not, additional incomes during purchase, total deferral), so a
+ * printed report is self-explanatory for a bank or a broker.
+ */
+export function addChoicesTable(doc, translations, margin, tableSpacing, noResale, cumulMonthlyIncomes, deferralMonths, incomeDeferralsText = '') {
+    doc.setFontSize(10);
+    doc.autoTable({
+        startY: doc.lastAutoTable ? doc.lastAutoTable.finalY + tableSpacing : margin + tableSpacing,
+        head: [[translations.reportChoices, translations.reportValue]],
+        body: [
+            [translations.choiceResaleLabel, noResale ? (translations.choiceResaleNoDesc || 'Non') : (translations.choiceResaleYesDesc || 'Oui')],
+            [translations.choiceIncomesLabel, cumulMonthlyIncomes > 0 ? `${cumulMonthlyIncomes.toFixed(2)} €/mois` : (translations.choiceNoIncomes || 'Aucun')],
+            [translations.choiceDeferralLabel, `${Math.max(0, Math.round(deferralMonths || 0))} ${translations.months || 'mois'}`],
+            [translations.choiceIncomeDeferralLabel, incomeDeferralsText || `0 ${translations.months || 'mois'}`]
+        ],
+        styles: { fontSize: 10, cellPadding: 0.5, overflow: 'linebreak', halign: 'left', valign: 'middle', lineWidth: 0.1 },
+        headStyles: { fontStyle: 'bold' }
+    });
 }
 
 /**
@@ -867,9 +959,11 @@ export function addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, c
         chartY = margin;
     }
     
-    // Set up colors (hex format for jsPDF v4)
-    const rentColor = '#FF6384';      // Red
-    const purchaseColor = '#36A2EB';  // Blue
+    // Set up colors (hex format for jsPDF v4), matching the interface chart:
+    // blue for renting, red for buying (same hues as --graph-rent-color-light /
+    // --graph-purchase-color-light in css/styles.css)
+    const rentColor = '#2584e9';      // Blue
+    const purchaseColor = '#f03f3f';  // Red
     const textColor = '#000000';
     const gridColor = '#C8C8C8';
     const whiteColor = '#FFFFFF';
@@ -981,10 +1075,10 @@ export function addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, c
             doc.setLineDash([]);
         }
 
-        // Add legend
+        // Add legend: buying on top, renting under it
         doc.setFontSize(9);
         doc.setTextColor(purchaseColor);
-        doc.text(translations.reportCumulPurchaseLosses || 'Purchase', margin + availableWidth - 80, chartY + 16);
+        doc.text(translations.reportCumulPurchaseLosses || 'Purchase', margin + availableWidth - 80, chartY + 8);
     }
     
     // Draw rent curve (red) - thin lines, no fill to avoid overlay issues
@@ -1000,10 +1094,10 @@ export function addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, c
         }
         doc.stroke();
         
-        // Add legend
+        // Add legend: renting under the buying entry
         doc.setFontSize(9);
         doc.setTextColor(rentColor);
-        doc.text(translations.reportRentalCumulativeExpenses || 'Rent', margin + availableWidth - 80, chartY + 8);
+        doc.text(translations.reportRentalCumulativeExpenses || 'Rent', margin + availableWidth - 80, chartY + 16);
     }
     
     // Draw pivot point vertical line - precise to the month
@@ -1067,6 +1161,10 @@ export function addPDFHeader(doc, translations, margin) {
     doc.setFontSize(12);
     doc.setTextColor(40, 40, 40);
     doc.text(translations.reportTitle, margin, margin);
+    // Generation date: useful when the report is printed for a bank or a broker
+    doc.setFontSize(8);
+    const dateLocale = translations.currencyFormat || 'fr-FR';
+    doc.text(`${translations.reportGeneratedOn || 'Simulation éditée le'} ${new Date().toLocaleDateString(dateLocale)}`, margin, margin + 6);
 }
 
 /**

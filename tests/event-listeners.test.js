@@ -12,7 +12,8 @@ const mockFormHandler = {
     addIncome: jest.fn(),
     calculateAPR: jest.fn(() => 3.5),
     resetForm: jest.fn(),
-    deleteIncome: jest.fn()
+    deleteIncome: jest.fn(),
+    updateRateFieldsState: jest.fn()
 };
 
 const mockReportHandler = {

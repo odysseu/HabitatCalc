@@ -48,7 +48,15 @@ describe('getReportFormValues', () => {
         expect(result.fictitiousRentRate).toBe(0.01); // 1% as a decimal
         expect(result.coOwnershipFees).toBe(0);
         expect(result.fileFees).toBe(0);
+        expect(result.noResale).toBe(false); // checkbox unchecked by default
         expect(result.maxDuration).toBe(30); // Adaptive: max(30, min(50, loanDuration 20 + 10)) = 30
+    });
+
+    test('returns noResale=true when the "do not resell" checkbox is checked', () => {
+        document.getElementById('no-resale').checked = true;
+        expect(getReportFormValues().noResale).toBe(true);
+        document.getElementById('no-resale').checked = false;
+        expect(getReportFormValues().noResale).toBe(false);
     });
 
     test('handles empty values by returning NaN', () => {

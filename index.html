@@ -52,8 +52,8 @@
                 <span class="slider round"></span>
             </label>
             <select id="language-select">
-                <option value="fr">🇫🇷 Français</option>
-                <option value="en">🇬🇧 English</option>
+                <option value="fr">&#127467;&#127479; Français</option>
+                <option value="en">&#127468;&#127463; English</option>
             </select>
         </div>
     </header>
@@ -105,6 +105,10 @@
                                     <input type="number" step="0.01" id="propertyTaxRate" name="propertyTaxRate"
                                         value="0" required>
                                 </div>
+                                <div class="form-group form-group-checkbox">
+                                    <input type="checkbox" id="no-resale" name="no-resale">
+                                    <label for="no-resale" data-i18n="noResale" data-i18n-help="helpNoResale">Ne pas revendre le bien</label>
+                                </div>
                             </div>
                         </div>
                         <div class="form-section">
@@ -127,7 +131,7 @@
                                         required>
                                 </div>
                                 <div class="form-group">
-                                    <label for="rentingPropertyTaxRate" data-i18n="rentingPropertyTaxRate" data-i18n-help="helpRentingPropertyTaxRate">Taux évolution annuelle taxe foncière location&nbsp;(%)</label>
+                                    <label for="rentingPropertyTaxRate" data-i18n="rentingPropertyTaxRate" data-i18n-help="helpRentingPropertyTaxRate">Taux évolution annuelle taxe d'habitation&nbsp;(%)</label>
                                     <input type="number" step="0.01" id="rentingPropertyTaxRate" name="rentingPropertyTaxRate" value="1"
                                         required>
                                 </div>
@@ -169,7 +173,7 @@
                             </div>
                         </div>
                         <div class="form-section">
-                            <h2 id="incomes-section" class="form-section-toggle" data-i18n="incomesSection">Revenus</h2>
+                            <h2 id="incomes-section" class="form-section-toggle" data-i18n="incomesSection">Revenus additionel avec l'achat</h2>
                             <div class="form-section-content">
                                 <div class="incomes-container" id="incomes-container">
                                     <div class="income-container">
@@ -178,6 +182,8 @@
                                                 data-i18n-placeholder="helpMonthlyIncome" placeholder="Revenu mensuel&nbsp;(€)" required>
                                             <input type="number" step="0.01" id="income-share-0" name="income-share-0"
                                                 data-i18n-placeholder="helpIncomeShare" placeholder="Durée&nbsp;(% de l'année)" required>
+                                            <input type="number" step="1" min="0" id="deferral-0" name="deferral-0"
+                                                data-i18n-placeholder="helpIncomeDeferralPlaceholder" placeholder="Différé&nbsp;(mois)" required>
                                         </div>
                                         <button class="change-income-button" type="button"
                                             id="add-income-button">+</button>

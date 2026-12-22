@@ -34,6 +34,21 @@ describe('addIncome', () => {
     const newDurationInput = incomeContainers[1].querySelector(`input[name="income-share-1"]`);
     expect(newIncomeInput.value).toBe('2000');
     expect(newDurationInput.value).toBe('50');
+    // each income row gets its own deferral input (defaults to 0 when absent)
+    const newDeferralInput = incomeContainers[1].querySelector(`input[name="deferral-1"]`);
+    expect(newDeferralInput).not.toBe(null);
+    expect(newDeferralInput.value).toBe('0');
+  });
+
+  it('should copy the per-income deferral value to the new income container', () => {
+    container.querySelector('.income-container').insertAdjacentHTML('beforeend',
+      '<input type="number" name="deferral-0" value="12" />');
+    addIncome();
+    const incomeContainers = container.querySelectorAll('.income-container');
+    const newDeferralInput = incomeContainers[1].querySelector(`input[name="deferral-1"]`);
+    expect(newDeferralInput.value).toBe('12');
+    // the first row's deferral is cleared, like the other inputs
+    expect(container.querySelector('input[name="deferral-0"]').value).toBe('');
   });
   it('should reset the initial input fields after adding a new income', () => {
     addIncome();

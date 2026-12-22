@@ -1,5 +1,5 @@
 // description: This script handles the event listeners for the form and other UI interactions.
-import { addIncome, calculateAPR, resetForm, deleteIncome } from './form-handler.js';
+import { addIncome, calculateAPR, resetForm, deleteIncome, updateRateFieldsState } from './form-handler.js';
 import { generateReport } from './report-handler.js';
 import { loadTranslations, updateContent, updateAPRLabel } from './handle-language.js';
 
@@ -46,6 +46,18 @@ document.addEventListener('DOMContentLoaded', async function () {
     form.addEventListener('change', async () => {
         await generateReport();
     });
+    // Evolution-rate inputs are active only when the base value they rate is not 0
+    updateRateFieldsState();
+    ['propertyTax', 'rentingHousingTax', 'fictitiousRent'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.addEventListener('input', updateRateFieldsState);
+        }
+    });
+    // Re-apply after a form reset (reset restores default values but not the disabled state)
+    form.addEventListener('reset', () => {
+        setTimeout(updateRateFieldsState, 0);
+    });
     // Trigger generateReport when the theme changes
     const darkModeToggle = document.getElementById('dark-mode-toggle');
     darkModeToggle.addEventListener('change', async () => {
@@ -66,6 +78,9 @@ document.addEventListener('DOMContentLoaded', async function () {
             await generateReport();
         }
     });
+    // Re-apply the show/hide state of the per-income share & deferral inputs on any
+    // change inside the incomes container
+    incomesContainer.addEventListener('input', updateRateFieldsState);
 
     // Welcome message close
     const welcomeOverlay = document.getElementById('welcome-overlay');

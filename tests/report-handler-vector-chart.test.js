@@ -70,6 +70,27 @@ describe('Report Handler Vector Chart and Coverage Tests', () => {
             }).not.toThrow();
         });
 
+        it('should use blue for renting and red for buying, with the buying legend on top', () => {
+            const cumulRent = [10000, 20000, 30000, 40000, 50000];
+            const cumulativePurchase = [50000, 60000, 70000, 80000, 90000];
+            const maxDuration = 5;
+            const pivot = { years: 3, months: 0, totalMonths: 36 };
+
+            addVectorChartToPDF(doc, margin, availableWidth, tableSpacing, cumulRent, cumulativePurchase, maxDuration, pivot, translations);
+
+            // Colors match the interface chart (css variables): blue rent, red purchase
+            expect(doc.setDrawColor).toHaveBeenCalledWith('#2584e9'); // renting = blue
+            expect(doc.setDrawColor).toHaveBeenCalledWith('#f03f3f'); // buying = red
+
+            // Legend: buying on top, renting under it (smaller y = higher on the page)
+            const textCalls = doc.text.mock.calls;
+            const purchaseLegend = textCalls.find(c => c[0] === 'Purchase');
+            const rentLegend = textCalls.find(c => c[0] === 'Rent');
+            expect(purchaseLegend).toBeDefined();
+            expect(rentLegend).toBeDefined();
+            expect(purchaseLegend[2]).toBeLessThan(rentLegend[2]);
+        });
+
         it('should handle empty arrays', () => {
             const cumulRent = [];
             const cumulativePurchase = [];

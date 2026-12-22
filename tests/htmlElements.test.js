@@ -55,9 +55,11 @@ describe('Test that all id-ed elements exist in the DOM', () => {
         'buyHousingTax',
         'rentingHousingTax',
         'propertyTax',
+        'no-resale',
         'incomes-container',
         'income-0',
         'income-share-0',
+        'deferral-0',
         'add-income-button',
         'calculate-button',
 

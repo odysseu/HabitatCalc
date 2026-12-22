@@ -149,8 +149,8 @@ export function calculateCumulativePurchaseCosts(params, monthIndex) {
         price, notaryRate, agencyCommissionRate, fileFees, contribution,
         annualInterestRate, loanDurationYears, annualInsuranceRate,
         annualPropertyTax, annualPropertyTaxRate, buyHousingTax,
-        coOwnershipFees, annualAppreciationRate, annualIncomes,
-        workCost = 0, deferralMonths = 0
+        coOwnershipFees, annualAppreciationRate, annualIncomes, incomes,
+        workCost = 0, deferralMonths = 0, noResale = false, incomeDeferralMonths = 0
     } = params;
 
     const notaryFees = price * notaryRate;
@@ -175,10 +175,27 @@ export function calculateCumulativePurchaseCosts(params, monthIndex) {
     const cumulativeCoOwnership = (coOwnershipFees / 12) * monthIndex;
 
     const monthlyAppreciationRate = annualAppreciationRate / 12;
-    const propertyValue = price * Math.pow(1 + monthlyAppreciationRate, monthIndex);
+    // When the buyer chooses not to resell the property, its (appreciated) value
+    // is NOT deducted from the cumulative purchase cost
+    const propertyValue = noResale ? 0 : price * Math.pow(1 + monthlyAppreciationRate, monthIndex);
 
-    const monthlyIncomes = annualIncomes / 12;
-    const cumulativeIncomes = monthlyIncomes * monthIndex;
+    // Additional incomes during purchase. The deferral is PER INCOME: when an
+    // `incomes` array of { annualIncome, deferralMonths } is provided, each income
+    // is only counted from the end of its own deferral; otherwise the legacy single
+    // annualIncomes + incomeDeferralMonths pair is used.
+    let cumulativeIncomes;
+    if (Array.isArray(incomes)) {
+        cumulativeIncomes = 0;
+        for (const inc of incomes) {
+            const deferral = Math.max(0, Math.floor(inc.deferralMonths || 0));
+            const annual = (typeof inc.annualIncome === 'number' && isFinite(inc.annualIncome)) ? inc.annualIncome : 0;
+            cumulativeIncomes += (annual / 12) * Math.max(0, monthIndex - deferral);
+        }
+    } else {
+        const monthlyIncomes = annualIncomes / 12;
+        const incomeDeferral = Math.max(0, Math.floor(incomeDeferralMonths));
+        cumulativeIncomes = monthlyIncomes * Math.max(0, monthIndex - incomeDeferral);
+    }
 
     return initialCost + cumulativeLoanPayments + cumulativePropertyTax +
            cumulativeBuyHousingTax + cumulativeCoOwnership - propertyValue - cumulativeIncomes;
@@ -191,7 +208,12 @@ export function calculateCumulativePurchaseCosts(params, monthIndex) {
  * @returns {number} Net cumulative rent costs
  */
 export function calculateCumulativeRentCosts(params, monthIndex) {
-    const { baseMonthlyRent, annualRentRate, monthlyRentingPropertyTax, rentingPropertyTaxRate, annualIncomes } = params;
+    // Note: the "additional incomes during purchase" (annualIncomes) are NOT deducted
+    // here on purpose: they only exist in the buy scenario (e.g. renting a room in the
+    // purchased property), so deducting them from the rent side as well would cancel
+    // out and leave the pivot point unchanged. They are only deducted from the
+    // cumulative purchase cost (see calculateCumulativePurchaseCosts).
+    const { baseMonthlyRent, annualRentRate, monthlyRentingPropertyTax, rentingPropertyTaxRate } = params;
 
     const monthlyRentRate = annualRentRate / 12;
     const cumulativeRent = geometricSeriesSum(baseMonthlyRent, monthlyRentRate, monthIndex);
@@ -199,10 +221,7 @@ export function calculateCumulativeRentCosts(params, monthIndex) {
     const monthlyTaxRate = rentingPropertyTaxRate / 12;
     const cumulativeRentingTax = geometricSeriesSum(monthlyRentingPropertyTax, monthlyTaxRate, monthIndex);
 
-    const monthlyIncomes = annualIncomes / 12;
-    const cumulativeIncomes = monthlyIncomes * monthIndex;
-
-    return cumulativeRent + cumulativeRentingTax - cumulativeIncomes;
+    return cumulativeRent + cumulativeRentingTax;
 }
 
 /**
@@ -315,6 +334,7 @@ export async function resetForm() {
         '  <div class="income-inputs">' +
         '    <input type="number" id="income-0" name="income-0" placeholder="Revenu mensuel&nbsp;(€)" required>' +
         '    <input type="number" step="0.01" id="income-share-0" name="income-share-0" placeholder="Durée&nbsp;(% de l\'année)" required>' +
+        '    <input type="number" step="1" min="0" id="deferral-0" name="deferral-0" placeholder="Différé&nbsp;(mois)" value="0" required>' +
         '  </div>' +
         '  <button class="change-income-button" type="button" id="add-income-button">+</button>' +
         '</div>';
@@ -427,8 +447,11 @@ export function addIncome() {
     const lastIncomeContainer = incomeContainers[0];
     const currentIncomeValue = lastIncomeContainer.querySelector('input[name^="income-"]').value.trim();
     const currentTimeShareValue = lastIncomeContainer.querySelector('input[name^="income-share-"]').value.trim();
-    if (!isValidNumber(currentIncomeValue) || !isValidPercentage(currentTimeShareValue)) {
-        console.log("Invalid input detected:", { income: currentIncomeValue, duration: currentTimeShareValue });
+    const deferralInput = lastIncomeContainer.querySelector('input[name^="deferral-"]');
+    // an empty deferral means 0 (no deferral)
+    const currentDeferralValue = deferralInput && deferralInput.value.trim() !== '' ? deferralInput.value.trim() : '0';
+    if (!isValidNumber(currentIncomeValue) || !isValidPercentage(currentTimeShareValue) || !isValidNumber(currentDeferralValue)) {
+        console.log("Invalid input detected:", { income: currentIncomeValue, duration: currentTimeShareValue, deferral: currentDeferralValue });
         return;
     }
     const newIncomeContainer = document.createElement('div');
@@ -450,8 +473,18 @@ export function addIncome() {
     inputDuration.placeholder = 'Durée&nbsp;(% de l\'année)';
     inputDuration.required = true;
     inputDuration.value = currentTimeShareValue;
+    const inputDeferral = document.createElement('input');
+    inputDeferral.type = 'number';
+    inputDeferral.step = '1';
+    inputDeferral.min = '0';
+    inputDeferral.id = `deferral-${incomeCount}`;
+    inputDeferral.name = `deferral-${incomeCount}`;
+    inputDeferral.placeholder = 'Différé&nbsp;(mois)';
+    inputDeferral.required = true;
+    inputDeferral.value = currentDeferralValue;
     incomeInputsDiv.appendChild(inputIncome);
     incomeInputsDiv.appendChild(inputDuration);
+    incomeInputsDiv.appendChild(inputDeferral);
     newIncomeContainer.appendChild(incomeInputsDiv);
     const deleteButton = document.createElement('button');
     deleteButton.type = 'button';
@@ -463,6 +496,10 @@ export function addIncome() {
     container.appendChild(newIncomeContainer);
     lastIncomeContainer.querySelector('input[name^="income-"]').value = "";
     lastIncomeContainer.querySelector('input[name^="income-share-"]').value = "";
+    const lastDeferralInput = lastIncomeContainer.querySelector('input[name^="deferral-"]');
+    if (lastDeferralInput) lastDeferralInput.value = "";
+    // refresh the show/hide state of the share & deferral inputs of every income row
+    updateRateFieldsState();
 }
 
 /**
@@ -471,6 +508,54 @@ export function addIncome() {
 export function deleteIncome(button) {
     const incomeContainer = button.parentElement;
     incomeContainer.remove();
+}
+
+/**
+ * Enables/disables the evolution-rate inputs depending on the base value they apply
+ * to: a rate is inactive when its base amount is 0 (it would have no effect anyway).
+ * - purchase section: propertyTaxRate applies to propertyTax
+ * - renting section: rentingPropertyTaxRate applies to rentingHousingTax,
+ *   fictitiousRentRate applies to fictitiousRent
+ */
+export function updateRateFieldsState() {
+    const pairs = [
+        ['propertyTax', 'propertyTaxRate'],
+        ['rentingHousingTax', 'rentingPropertyTaxRate'],
+        ['fictitiousRent', 'fictitiousRentRate']
+    ];
+    for (const [baseId, rateId] of pairs) {
+        const base = document.getElementById(baseId);
+        const rate = document.getElementById(rateId);
+        if (base && rate) {
+            const inactive = !(parseFloat(base.value) > 0);
+            rate.disabled = inactive;
+            // toggle the state on the whole form-group: greyed out AND hidden,
+            // so the rate only shows once its base value makes sense (not 0)
+            const group = rate.closest('.form-group');
+            if (group) {
+                group.classList.toggle('disabled', inactive);
+                group.classList.toggle('hidden', inactive);
+            }
+        }
+    }
+
+    // Incomes section: per income row, the duration (share) and the deferral inputs
+    // are only relevant when that row's income amount is not 0 — hide them until then
+    const incomesContainer = document.getElementById('incomes-container');
+    if (incomesContainer) {
+        incomesContainer.querySelectorAll('.income-container').forEach(container => {
+            const incomeInput = container.querySelector('input[name^="income-"]');
+            const inactive = !incomeInput || !(parseFloat(incomeInput.value) > 0);
+            ['input[name^="income-share-"]', 'input[name^="deferral-"]'].forEach(sel => {
+                const el = container.querySelector(sel);
+                if (el) {
+                    el.disabled = inactive;
+                    el.classList.toggle('disabled', inactive);
+                    el.classList.toggle('hidden', inactive);
+                }
+            });
+        });
+    }
 }
 
 /**
@@ -491,6 +576,28 @@ export function extractIncomes() {
     return cumulIncomes;
 }
 
+/**
+ * Extracts each income entry with its own deferral (in months) before it starts.
+ * Returns an array of { annualIncome, deferralMonths }.
+ * The deferral is PER INCOME: each additional income can start at a different time.
+ */
+export function extractIncomesDetails() {
+    const details = [];
+    const incomesContainer = document.getElementById('incomes-container');
+    if (!incomesContainer) return details;
+    const incomeContainers = incomesContainer.querySelectorAll('.income-container');
+    incomeContainers.forEach(container => {
+        const incomeInput = container.querySelector('input[name^="income-"]');
+        const incomeShareInput = container.querySelector('input[name^="income-share-"]');
+        const deferralInput = container.querySelector('input[name^="deferral-"]');
+        const income = incomeInput ? parseFloat(incomeInput.value) || 0 : 0;
+        const incomeShare = incomeShareInput ? parseFloat(incomeShareInput.value) || 0 : 0;
+        const deferralMonths = deferralInput ? Math.max(0, parseInt(deferralInput.value) || 0) : 0;
+        details.push({ annualIncome: income * (incomeShare / 100) * 12, deferralMonths });
+    });
+    return details;
+}
+
 // ============================================
 // LEGACY FUNCTIONS - CORRECTED VERSIONS
 // ============================================
@@ -502,7 +609,7 @@ export function extractIncomes() {
  * @param {number} rentDuration - Duration in years
  * @param {number} annualRentRate - Annual rent evolution rate (as decimal)
  * @param {number} annualRentingHousingTax - Annual renting housing tax
- * @param {number} annualRentingPropertyTaxRate - Annual property tax evolution rate for renting
+ * @param {number} annualRentingPropertyTaxRate - Annual housing tax evolution rate
  * @returns {Array} Array of cumulative rent losses for each year
  */
 export function calculateRentLosses(monthlyRent, rentDuration, annualRentRate, annualRentingHousingTax, annualRentingPropertyTaxRate = 0) {
@@ -545,19 +652,22 @@ export function calculateRentLosses(monthlyRent, rentDuration, annualRentRate, a
  * @param {number} fileFees - File fees
  * @param {number} annualPropertyTaxRate - Annual property tax evolution rate
  * @param {number} annualRentingPropertyTaxRate - Annual renting property tax evolution rate
+ * @param {boolean} [noResale=false] - When true, the resale value is NOT deducted (buyer keeps the property)
+ * @param {number} [incomeDeferralMonths=0] - Months after the purchase before the additional incomes start
  * @returns {number} Pivot year (integer)
  */
 export function findPivotYear(
     price, notaryFees, agencyCommissionFees, contribution,
     monthlyPayment, annualPropertyTax, annualBuyHousingTax, annualRentingHousingTax,
     annualAppreciationRate, maxDuration, loanDuration, monthlyRent, annualRentRate,
-    annualIncomes, annualCoOwnershipFees, fileFees, annualPropertyTaxRate, annualRentingPropertyTaxRate = 0
+    annualIncomes, annualCoOwnershipFees, fileFees, annualPropertyTaxRate, annualRentingPropertyTaxRate = 0,
+    noResale = false, incomeDeferralMonths = 0
 ) {
     const initialCost = price + notaryFees + agencyCommissionFees + fileFees + contribution;
 
     for (let year = 1; year <= maxDuration; year++) {
-        // Property value
-        const resaleValue = price * Math.pow(1 + annualAppreciationRate, year);
+        // Property value (not deducted when the buyer chooses not to resell)
+        const resaleValue = noResale ? 0 : price * Math.pow(1 + annualAppreciationRate, year);
 
         // Cumulative loan payments
         const cumulMonthlyPayments = year <= loanDuration
@@ -575,10 +685,11 @@ export function findPivotYear(
         // Cumulative co-ownership fees
         const cumulativeCoOwnershipFees = annualCoOwnershipFees * year;
 
-        // Net purchase losses
+        // Net purchase losses (incomes only counted after the income deferral)
+        const effectiveIncomeYears = Math.max(0, year - incomeDeferralMonths / 12);
         const netPurchaseLosses = initialCost + cumulMonthlyPayments + cumulPropertyTax +
                                     cumulBuyHousingTax + cumulativeCoOwnershipFees -
-                                    resaleValue - (annualIncomes * year);
+                                    resaleValue - (annualIncomes * effectiveIncomeYears);
 
         // Cumulative rent (geometric series - CORRECTED)
         const cumulRent = annualRentRate === 0
@@ -590,8 +701,9 @@ export function findPivotYear(
             ? annualRentingHousingTax * year
             : annualRentingHousingTax * (Math.pow(1 + annualRentingPropertyTaxRate, year) - 1) / annualRentingPropertyTaxRate;
 
-        // Net rent losses (FIXED: subtract incomes for consistency)
-        const netRentLosses = cumulRent + cumulRentingHousingTax - (annualIncomes * year);
+        // Net rent losses: the additional incomes during purchase only apply to the
+        // buy scenario, so they are NOT deducted from the rent side
+        const netRentLosses = cumulRent + cumulRentingHousingTax;
 
         if (netRentLosses > netPurchaseLosses) {
             return year - 1;
@@ -618,19 +730,21 @@ export function findPivotYear(
  * @param {number} annualCoOwnershipFees - Annual co-ownership fees
  * @param {number} fileFees - File fees
  * @param {number} annualPropertyTaxRate - Annual property tax evolution rate
+ * @param {boolean} [noResale=false] - When true, the resale value is NOT deducted (buyer keeps the property)
+ * @param {number} [incomeDeferralMonths=0] - Months after the purchase before the additional incomes start
  * @returns {Array} Array of cumulative purchase losses for each year
  */
 export function calculatePurchaseLosses(
     price, notaryFees, agencyCommissionFees, contribution,
     monthlyPayment, annualPropertyTax, annualBuyHousingTax, annualAppreciationRate,
     maxDuration, loanDuration, annualIncomes, annualCoOwnershipFees, fileFees,
-    annualPropertyTaxRate
+    annualPropertyTaxRate, noResale = false, incomeDeferralMonths = 0
 ) {
     const purchaseLosses = [];
     const initialCost = price + notaryFees + agencyCommissionFees + fileFees + contribution;
 
     for (let year = 1; year <= maxDuration; year++) {
-        const resaleValue = price * Math.pow(1 + annualAppreciationRate, year);
+        const resaleValue = noResale ? 0 : price * Math.pow(1 + annualAppreciationRate, year);
         const cumulMonthlyPayments = year <= loanDuration
             ? monthlyPayment * 12 * year
             : monthlyPayment * 12 * loanDuration;
@@ -640,9 +754,10 @@ export function calculatePurchaseLosses(
         const cumulBuyHousingTax = annualBuyHousingTax * year;
         const cumulativeCoOwnershipFees = annualCoOwnershipFees * year;
 
+        const effectiveIncomeYears = Math.max(0, year - incomeDeferralMonths / 12);
         const netPurchaseLosses = initialCost + cumulMonthlyPayments + cumulPropertyTax +
                                 cumulBuyHousingTax + cumulativeCoOwnershipFees -
-                                resaleValue - (annualIncomes * year);
+                                resaleValue - (annualIncomes * effectiveIncomeYears);
 
         const roundedLosses = Math.round(netPurchaseLosses);
         purchaseLosses.push(Math.max(0, roundedLosses));

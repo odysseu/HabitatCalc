@@ -495,8 +495,54 @@ input:checked+.slider:before {
     gap: 3px;
 }
 
+.form-group-checkbox {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+}
+
+.form-group-checkbox input[type="checkbox"] {
+    width: 16px;
+    height: 16px;
+    flex: 0 0 auto;
+    cursor: pointer;
+}
+
+.form-group-checkbox label {
+    cursor: pointer;
+}
+
 .input-field {
     text-align: left;
+}
+
+.form-group input:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+    background-color: var(--input-bg);
+}
+
+/* whole form-group greyed out when its input is inactive (e.g. evolution rate
+   of a base amount set to 0) */
+.form-group.disabled label,
+.form-group.disabled input {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+/* the form-group is hidden entirely until its base value makes sense (not 0) */
+.form-group.hidden {
+    display: none;
+}
+
+/* per-income share & deferral inputs: greyed and hidden until the row's income is not 0 */
+.income-inputs input.disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.income-inputs input.hidden {
+    display: none;
 }
 
 .form-actions {

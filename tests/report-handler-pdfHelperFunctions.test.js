@@ -5,6 +5,7 @@ import {
   addPurchaseTable,
   addLoanTable,
   addRentingTable,
+  addChoicesTable,
   addRepaymentYear,
   addMonthlyBreakdownTable,
   addYearlyTotalsTable,
@@ -151,6 +152,36 @@ beforeAll(() => {
       4000 / 12
     );
     expect(mockDoc.autoTable).toHaveBeenCalled();
+  });
+
+  test('addChoicesTable adds the simulation choices to the PDF', () => {
+    addChoicesTable(
+      mockDoc,
+      {
+        reportChoices: 'Simulation choices',
+        reportValue: 'Value',
+        choiceResaleLabel: 'Resale of the property at the end',
+        choiceResaleYesDesc: 'Yes',
+        choiceResaleNoDesc: 'No',
+        choiceIncomesLabel: 'Additional incomes during purchase',
+        choiceNoIncomes: 'None',
+        choiceDeferralLabel: 'Total repayment deferral',
+        choiceIncomeDeferralLabel: 'Deferral before receiving the additional incomes',
+        months: 'months',
+      },
+      20,
+      10,
+      true,   // noResale
+      4000,   // monthly incomes
+      24,     // loan deferral months
+      'Additional incomes 1: 6 months' // per-income deferral summary
+    );
+    expect(mockDoc.autoTable).toHaveBeenCalled();
+    const body = mockDoc.autoTable.mock.calls[0][0].body;
+    expect(body[0]).toEqual(['Resale of the property at the end', 'No']);
+    expect(body[1]).toEqual(['Additional incomes during purchase', '4000.00 €/mois']);
+    expect(body[2]).toEqual(['Total repayment deferral', '24 months']);
+    expect(body[3]).toEqual(['Deferral before receiving the additional incomes', 'Additional incomes 1: 6 months']);
   });
 
   test('addRepaymentYear adds the repayment year to the PDF', () => {
