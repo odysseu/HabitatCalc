@@ -1,6 +1,6 @@
 let myChart = null; // Global variable to store the chart instance
 import { 
-    calculateMonthlyPayment, extractIncomes, extractIncomesDetails, calculateAPR, 
+    calculateMonthlyPayment, calculateMonthlyPaymentBreakdown, extractIncomes, extractIncomesDetails, calculateAPR, 
     findPivotYear, calculateRentLosses, calculatePurchaseLosses,
     findPivotPoint, calculateCumulativeRentCosts, calculateCumulativePurchaseCosts
 } from './form-handler.js';
@@ -113,7 +113,16 @@ export async function generateReport() {
     const capitalizedBorrowedAmount = borrowedAmount * Math.pow(1 + interestRate / 12, deferralMonths);
     const monthlyPayment = calculateMonthlyPayment(capitalizedBorrowedAmount, effectiveLoanMonths / 12, interestRate, insuranceRate);
     const loanTotalCost = monthlyPayment * effectiveLoanMonths;
-    const totalInterestCost = loanTotalCost - borrowedAmount;
+    // Compute total interest and total insurance separately using the precise
+    // monthly breakdown (insurance is calculated on the remaining balance, so it
+    // decreases over time — unlike the legacy constant approximation)
+    let totalInterestCost = 0;
+    let totalInsuranceCost = 0;
+    for (let m = 0; m < effectiveLoanMonths; m++) {
+        const bd = calculateMonthlyPaymentBreakdown(borrowedAmount, interestRate, loanDuration, insuranceRate, m, deferralMonths);
+        totalInterestCost += bd.interest;
+        totalInsuranceCost += bd.insurance;
+    }
     const cumulIncomes = extractIncomes();
     const incomeDetails = extractIncomesDetails();
     const cumulMonthlyIncomes = cumulIncomes / 12;
@@ -237,6 +246,7 @@ export async function generateReport() {
             { label: translations.reportDeferralMonths, value: `${deferralMonths}` },
             { label: translations.reportMonthlyPayment, value: `<strong>${monthlyPayment.toFixed(2)}\u00A0€</strong>` },
             { label: translations.reportTotalInterests, value: `<strong>${totalInterestCost.toFixed(2)}\u00A0€</strong>` },
+            { label: translations.reportTotalInsurance, value: `<strong>${totalInsuranceCost.toFixed(2)}\u00A0€</strong>` },
             { label: translations.reportLoanTotalCost, value: `<strong>${loanTotalCost.toFixed(2)}\u00A0€</strong>` }
         ]
     ));
@@ -553,9 +563,17 @@ export async function downloadPDF() {
     addChoicesTable(doc, translations, margin, tableSpacing, !!noResale, pdfCumulMonthlyIncomes, deferralMonths, pdfIncomeDeferralText);
     addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate, pdfCumulMonthlyIncomes, !!noResale);
     const loanTotalCost = monthlyPayment * effectiveLoanMonths;
-    const totalInterestCost = loanTotalCost - borrowedAmount;
+    // Compute total interest and total insurance separately using the precise
+    // monthly breakdown (insurance on remaining balance, not constant)
+    let totalInterestCost = 0;
+    let totalInsuranceCost = 0;
+    for (let m = 0; m < effectiveLoanMonths; m++) {
+        const bd = calculateMonthlyPaymentBreakdown(borrowedAmount, interestRate, loanDuration, insuranceRate, m, deferralMonths);
+        totalInterestCost += bd.interest;
+        totalInsuranceCost += bd.insurance;
+    }
     const APR = calculateAPR();
-    addLoanTable(doc, translations, margin, tableSpacing, contribution, borrowedAmount, interestRate, insuranceRate, APR, deferralMonths, monthlyPayment, totalInterestCost, loanTotalCost);
+    addLoanTable(doc, translations, margin, tableSpacing, contribution, borrowedAmount, interestRate, insuranceRate, APR, deferralMonths, monthlyPayment, totalInterestCost, totalInsuranceCost, loanTotalCost);
     addRentingTable(doc, translations, margin, tableSpacing, fictitiousRent, fictitiousRentRate, rentingHousingTax);
     addRepaymentYear(doc, translations, margin, tableSpacing, repaymentYear, pivot);
     addMonthlyBreakdownTable(doc, translations, margin, tableSpacing, borrowedAmount, interestRate, insuranceRate, loanDuration);
@@ -739,7 +757,7 @@ export function addPurchaseTable(doc, translations, margin, tableSpacing, price,
 /**
  * Adds the loan table to the PDF.
  */
-export function addLoanTable(doc, translations, margin, tableSpacing, contribution, borrowedAmount, interestRate, insuranceRate, APR, deferralMonths, monthlyPayment, totalInterestCost, loanTotalCost) {
+export function addLoanTable(doc, translations, margin, tableSpacing, contribution, borrowedAmount, interestRate, insuranceRate, APR, deferralMonths, monthlyPayment, totalInterestCost, totalInsuranceCost, loanTotalCost) {
     doc.autoTable({
         startY: doc.lastAutoTable ? doc.lastAutoTable.finalY + tableSpacing : margin + tableSpacing,
         head: [[translations.reportLoan, translations.reportValue]],
@@ -752,6 +770,7 @@ export function addLoanTable(doc, translations, margin, tableSpacing, contributi
             [translations.reportDeferralMonths, `${deferralMonths}`],
             [translations.reportMonthlyPayment, `${monthlyPayment.toFixed(0)} €`],
             [translations.reportTotalInterests, `${totalInterestCost.toFixed(0)} €`],
+            [translations.reportTotalInsurance, `${totalInsuranceCost.toFixed(0)} €`],
             [translations.reportLoanTotalCost, `${loanTotalCost.toFixed(0)} €`]
         ],
         styles: { fontSize: 10, cellPadding: 0.5, overflow: 'linebreak', halign: 'left', valign: 'middle', lineWidth: 0.1 },
@@ -827,16 +846,11 @@ export function addRepaymentYear(doc, translations, margin, tableSpacing, repaym
  * Adds the monthly breakdown table to the PDF.
  */
 export function addMonthlyBreakdownTable(doc, translations, margin, tableSpacing, borrowedAmount, interestRate, insuranceRate, loanDuration) {
-    const monthlyInterestRate = interestRate / 12;
-    let remainingBalance = borrowedAmount;
-    const monthlyInsurance = borrowedAmount * insuranceRate / 12;
     const monthlyData = [];
 
-    for (let month = 1; month <= loanDuration * 12; month++) {
-        const interest = remainingBalance * monthlyInterestRate;
-        const principal = calculateMonthlyPayment(borrowedAmount, loanDuration, interestRate, insuranceRate) - interest - monthlyInsurance;
-        remainingBalance -= principal;
-        monthlyData.push({ month, loan: principal, interests: interest, insurance: monthlyInsurance });
+    for (let m = 0; m < loanDuration * 12; m++) {
+        const bd = calculateMonthlyPaymentBreakdown(borrowedAmount, interestRate, loanDuration, insuranceRate, m);
+        monthlyData.push({ month: m + 1, loan: bd.principal, interests: bd.interest, insurance: bd.insurance });
     }
 
     doc.autoTable({
@@ -857,15 +871,10 @@ export function addMonthlyBreakdownTable(doc, translations, margin, tableSpacing
  * Adds the yearly totals table to the PDF.
  */
 export function addYearlyTotalsTable(doc, translations, margin, tableSpacing, borrowedAmount, interestRate, insuranceRate, loanDuration) {
-    const monthlyInterestRate = interestRate / 12;
-    let remainingBalance = borrowedAmount;
-    const monthlyInsurance = borrowedAmount * insuranceRate / 12;
     const monthlyData = [];
-    for (let month = 1; month <= loanDuration * 12; month++) {
-        const interest = remainingBalance * monthlyInterestRate;
-        const principal = calculateMonthlyPayment(borrowedAmount, loanDuration, interestRate, insuranceRate) - interest - monthlyInsurance;
-        remainingBalance -= principal;
-        monthlyData.push({ month, loan: principal, interests: interest, insurance: monthlyInsurance });
+    for (let m = 0; m < loanDuration * 12; m++) {
+        const bd = calculateMonthlyPaymentBreakdown(borrowedAmount, interestRate, loanDuration, insuranceRate, m);
+        monthlyData.push({ month: m + 1, loan: bd.principal, interests: bd.interest, insurance: bd.insurance });
     }
 
     const yearlyData = [];

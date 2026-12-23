@@ -117,6 +117,7 @@ beforeAll(() => {
         reportDeferralMonths: 'Repayment deferral (months)',
         reportMonthlyPayment: 'Monthly Payment',
         reportTotalInterests: 'Total Interests',
+        reportTotalInsurance: 'Total Insurance',
         reportLoanTotalCost: 'Loan Total Cost',
       },
       20,
@@ -129,6 +130,7 @@ beforeAll(() => {
       0,
       1160.46,
       1160.46 * 240 - 274000,
+      274000 * 0.003 * 20,
       1160.46 * 240
     );
     expect(mockDoc.autoTable).toHaveBeenCalled();
