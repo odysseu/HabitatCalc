@@ -48,7 +48,7 @@ document.addEventListener('DOMContentLoaded', async function () {
     });
     // Evolution-rate inputs are active only when the base value they rate is not 0
     updateRateFieldsState();
-    ['propertyTax', 'rentingHousingTax', 'fictitiousRent'].forEach(id => {
+    ['propertyTax', 'coOwnership', 'rentingHousingTax', 'fictitiousRent'].forEach(id => {
         const el = document.getElementById(id);
         if (el) {
             el.addEventListener('input', updateRateFieldsState);

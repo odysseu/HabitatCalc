@@ -149,9 +149,13 @@ export function calculateCumulativePurchaseCosts(params, monthIndex) {
         price, notaryRate, agencyCommissionRate, fileFees, contribution,
         annualInterestRate, loanDurationYears, annualInsuranceRate,
         annualPropertyTax, annualPropertyTaxRate, buyHousingTax,
-        coOwnershipFees, annualAppreciationRate, annualIncomes, incomes,
+        coOwnershipFees = 0, annualCoOwnershipRate, coOwnershipRate,
+        annualAppreciationRate, annualIncomes, incomes,
         workCost = 0, deferralMonths = 0, noResale = false, incomeDeferralMonths = 0
     } = params;
+    // `annualCoOwnershipRate` is the calculation API name; `coOwnershipRate`
+    // is also accepted for callers using the form field name directly.
+    const coOwnershipEvolutionRate = annualCoOwnershipRate ?? coOwnershipRate ?? 0;
 
     const notaryFees = price * notaryRate;
     const agencyCommissionFees = price * agencyCommissionRate;
@@ -172,7 +176,9 @@ export function calculateCumulativePurchaseCosts(params, monthIndex) {
     const cumulativePropertyTax = geometricSeriesSum(monthlyPropertyTax, monthlyPropertyTaxRate, monthIndex);
 
     const cumulativeBuyHousingTax = (buyHousingTax / 12) * monthIndex;
-    const cumulativeCoOwnership = (coOwnershipFees / 12) * monthIndex;
+    const monthlyCoOwnership = (coOwnershipFees || 0) / 12;
+    const monthlyCoOwnershipRate = (coOwnershipEvolutionRate || 0) / 12;
+    const cumulativeCoOwnership = geometricSeriesSum(monthlyCoOwnership, monthlyCoOwnershipRate, monthIndex);
 
     const monthlyAppreciationRate = annualAppreciationRate / 12;
     // When the buyer chooses not to resell the property, its (appreciated) value
@@ -234,10 +240,17 @@ export function calculateCumulativeRentCosts(params, monthIndex) {
  * is conservative. If the rent rate exceeds the property-tax rate, the difference
  * (rent - purchase) is strictly increasing from the first month where the rent
  * increment dominates: once rent > purchase at or after that month, it stays so.
+ * When co-ownership fees evolve, no finite bound is inferred and the full
+ * requested horizon is scanned instead.
  * @param {Object} params - All calculation parameters
  * @returns {number} First month index from which rent > purchase is permanent once true (Infinity if no finite guarantee)
  */
 function approximateMaxPivotMonth(params) {
+    const coOwnershipRate = params.annualCoOwnershipRate ?? params.coOwnershipRate ?? 0;
+    // The analytic bound below assumes fixed co-ownership fees. If they evolve,
+    // scan the requested horizon instead of stopping at an invalid early bound.
+    if (coOwnershipRate) return Infinity;
+
     const loanMonths = Math.max(0, (params.loanDurationYears || 0) * 12);
     const rentMonthlyRate = (params.annualRentRate || 0) / 12;
     const taxMonthlyRate = (params.annualPropertyTaxRate || 0) / 12;
@@ -340,6 +353,9 @@ export async function resetForm() {
         '</div>';
 
     document.getElementById('form-calculator').reset();
+    // A programmatic reset does not necessarily dispatch the form reset event
+    // in every environment, so re-apply the conditional rate states here too.
+    updateRateFieldsState();
     document.getElementById('simulation').innerHTML = '';
     let canvas = document.getElementById('myChart');
     if (!(canvas instanceof HTMLCanvasElement)) {
@@ -512,14 +528,16 @@ export function deleteIncome(button) {
 
 /**
  * Enables/disables the evolution-rate inputs depending on the base value they apply
- * to: a rate is inactive when its base amount is 0 (it would have no effect anyway).
- * - purchase section: propertyTaxRate applies to propertyTax
+ * to: a rate is inactive when its base amount is 0 or invalid (it would have no effect anyway).
+ * - purchase section: propertyTaxRate applies to propertyTax and
+ *   coOwnershipRate applies to coOwnership
  * - renting section: rentingPropertyTaxRate applies to rentingHousingTax,
  *   fictitiousRentRate applies to fictitiousRent
  */
 export function updateRateFieldsState() {
     const pairs = [
         ['propertyTax', 'propertyTaxRate'],
+        ['coOwnership', 'coOwnershipRate'],
         ['rentingHousingTax', 'rentingPropertyTaxRate'],
         ['fictitiousRent', 'fictitiousRentRate']
     ];
@@ -527,7 +545,8 @@ export function updateRateFieldsState() {
         const base = document.getElementById(baseId);
         const rate = document.getElementById(rateId);
         if (base && rate) {
-            const inactive = !(parseFloat(base.value) > 0);
+            const baseValue = parseFloat(base.value);
+            const inactive = !Number.isFinite(baseValue) || baseValue === 0;
             rate.disabled = inactive;
             // toggle the state on the whole form-group: greyed out AND hidden,
             // so the rate only shows once its base value makes sense (not 0)
@@ -654,6 +673,7 @@ export function calculateRentLosses(monthlyRent, rentDuration, annualRentRate, a
  * @param {number} annualRentingPropertyTaxRate - Annual renting property tax evolution rate
  * @param {boolean} [noResale=false] - When true, the resale value is NOT deducted (buyer keeps the property)
  * @param {number} [incomeDeferralMonths=0] - Months after the purchase before the additional incomes start
+ * @param {number} [annualCoOwnershipRate=0] - Annual co-ownership fee evolution rate (as decimal)
  * @returns {number} Pivot year (integer)
  */
 export function findPivotYear(
@@ -661,7 +681,7 @@ export function findPivotYear(
     monthlyPayment, annualPropertyTax, annualBuyHousingTax, annualRentingHousingTax,
     annualAppreciationRate, maxDuration, loanDuration, monthlyRent, annualRentRate,
     annualIncomes, annualCoOwnershipFees, fileFees, annualPropertyTaxRate, annualRentingPropertyTaxRate = 0,
-    noResale = false, incomeDeferralMonths = 0
+    noResale = false, incomeDeferralMonths = 0, annualCoOwnershipRate = 0
 ) {
     const initialCost = price + notaryFees + agencyCommissionFees + fileFees + contribution;
 
@@ -683,7 +703,9 @@ export function findPivotYear(
         const cumulBuyHousingTax = annualBuyHousingTax * year;
 
         // Cumulative co-ownership fees
-        const cumulativeCoOwnershipFees = annualCoOwnershipFees * year;
+        const cumulativeCoOwnershipFees = annualCoOwnershipRate === 0
+            ? annualCoOwnershipFees * year
+            : annualCoOwnershipFees * (Math.pow(1 + annualCoOwnershipRate, year) - 1) / annualCoOwnershipRate;
 
         // Net purchase losses (incomes only counted after the income deferral)
         const effectiveIncomeYears = Math.max(0, year - incomeDeferralMonths / 12);
@@ -732,13 +754,14 @@ export function findPivotYear(
  * @param {number} annualPropertyTaxRate - Annual property tax evolution rate
  * @param {boolean} [noResale=false] - When true, the resale value is NOT deducted (buyer keeps the property)
  * @param {number} [incomeDeferralMonths=0] - Months after the purchase before the additional incomes start
+ * @param {number} [annualCoOwnershipRate=0] - Annual co-ownership fee evolution rate (as decimal)
  * @returns {Array} Array of cumulative purchase losses for each year
  */
 export function calculatePurchaseLosses(
     price, notaryFees, agencyCommissionFees, contribution,
     monthlyPayment, annualPropertyTax, annualBuyHousingTax, annualAppreciationRate,
     maxDuration, loanDuration, annualIncomes, annualCoOwnershipFees, fileFees,
-    annualPropertyTaxRate, noResale = false, incomeDeferralMonths = 0
+    annualPropertyTaxRate, noResale = false, incomeDeferralMonths = 0, annualCoOwnershipRate = 0
 ) {
     const purchaseLosses = [];
     const initialCost = price + notaryFees + agencyCommissionFees + fileFees + contribution;
@@ -752,7 +775,9 @@ export function calculatePurchaseLosses(
             ? annualPropertyTax * year
             : annualPropertyTax * (Math.pow(1 + annualPropertyTaxRate, year) - 1) / annualPropertyTaxRate;
         const cumulBuyHousingTax = annualBuyHousingTax * year;
-        const cumulativeCoOwnershipFees = annualCoOwnershipFees * year;
+        const cumulativeCoOwnershipFees = annualCoOwnershipRate === 0
+            ? annualCoOwnershipFees * year
+            : annualCoOwnershipFees * (Math.pow(1 + annualCoOwnershipRate, year) - 1) / annualCoOwnershipRate;
 
         const effectiveIncomeYears = Math.max(0, year - incomeDeferralMonths / 12);
         const netPurchaseLosses = initialCost + cumulMonthlyPayments + cumulPropertyTax +

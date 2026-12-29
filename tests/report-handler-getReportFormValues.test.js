@@ -28,6 +28,7 @@ describe('getReportFormValues', () => {
         document.getElementById('propertyTax').value = '1000';
         document.getElementById('fictitiousRentRate').value = '1';
         document.getElementById('coOwnership').value = '0';
+        document.getElementById('coOwnershipRate').value = '0';
         document.getElementById('file-fees').value = '0';
     });
 
@@ -47,6 +48,7 @@ describe('getReportFormValues', () => {
         expect(result.propertyTax).toBe(1000);
         expect(result.fictitiousRentRate).toBe(0.01); // 1% as a decimal
         expect(result.coOwnershipFees).toBe(0);
+        expect(result.coOwnershipRate).toBe(0);
         expect(result.fileFees).toBe(0);
         expect(result.noResale).toBe(false); // checkbox unchecked by default
         expect(result.maxDuration).toBe(30); // Adaptive: max(30, min(50, loanDuration 20 + 10)) = 30
@@ -85,12 +87,14 @@ describe('getReportFormValues', () => {
         document.getElementById('agency-commission').value = '3.5';
         document.getElementById('interest-rate').value = '3.5';
         document.getElementById('fictitiousRentRate').value = '2.5';
+        document.getElementById('coOwnershipRate').value = '2.5';
         const result = getReportFormValues();
         expect(result.notary).toBe(0.025); // 2.5% as a decimal
         expect(result.appreciationRate).toBe(0.015); // 1.5% as a decimal
         expect(result.agencyCommission).toBe(0.035); // 3.5% as a decimal
         expect(result.interestRate).toBe(0.035); // 3.5% as a decimal
         expect(result.fictitiousRentRate).toBe(0.025); // 2.5% as a decimal
+        expect(result.coOwnershipRate).toBe(0.025); // 2.5% as a decimal
     });
 
     test('correctly parses zero values', () => {

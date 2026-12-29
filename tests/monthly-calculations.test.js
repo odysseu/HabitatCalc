@@ -329,6 +329,28 @@ describe('Monthly precision calculations', () => {
             const withFees = calculateCumulativePurchaseCosts({ ...params, coOwnershipFees: 1200 }, 12);
             expect(withFees - withoutFees).toBeCloseTo(1200, 6);
         });
+
+        test('co-ownership fees evolve with their annual rate using monthly compounding', () => {
+            const monthIndex = 24;
+            const annualCoOwnershipRate = 0.12;
+            const withoutFees = calculateCumulativePurchaseCosts({ ...params, coOwnershipFees: 0 }, monthIndex);
+            const withFees = calculateCumulativePurchaseCosts({
+                ...params,
+                coOwnershipFees: 1200,
+                annualCoOwnershipRate
+            }, monthIndex);
+            const monthlyRate = annualCoOwnershipRate / 12;
+            const expectedFees = (1200 / 12) * (Math.pow(1 + monthlyRate, monthIndex) - 1) / monthlyRate;
+            expect(withFees - withoutFees).toBeCloseTo(expectedFees, 6);
+
+            // The form field name is accepted as an alias by the calculation API.
+            const withFormFieldRate = calculateCumulativePurchaseCosts({
+                ...params,
+                coOwnershipFees: 1200,
+                coOwnershipRate: annualCoOwnershipRate
+            }, monthIndex);
+            expect(withFormFieldRate).toBeCloseTo(withFees, 6);
+        });
     });
 
     describe('Additional incomes during purchase only apply to the buy scenario', () => {

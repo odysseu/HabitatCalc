@@ -39,6 +39,26 @@ describe('updateRateFieldsState: rate inputs active only when their base value i
         expect(groupOf('propertyTaxRate').classList.contains('hidden')).toBe(false);
     });
 
+    test('coOwnershipRate is hidden when coOwnership is 0 and shown otherwise', () => {
+        document.getElementById('coOwnership').value = '0';
+        updateRateFieldsState();
+        expect(document.getElementById('coOwnershipRate').disabled).toBe(true);
+        expect(groupOf('coOwnershipRate').classList.contains('disabled')).toBe(true);
+        expect(groupOf('coOwnershipRate').classList.contains('hidden')).toBe(true);
+
+        document.getElementById('coOwnership').value = '1200';
+        updateRateFieldsState();
+        expect(document.getElementById('coOwnershipRate').disabled).toBe(false);
+        expect(groupOf('coOwnershipRate').classList.contains('disabled')).toBe(false);
+        expect(groupOf('coOwnershipRate').classList.contains('hidden')).toBe(false);
+
+        // The requirement is non-zero, not strictly positive.
+        document.getElementById('coOwnership').value = '-1200';
+        updateRateFieldsState();
+        expect(document.getElementById('coOwnershipRate').disabled).toBe(false);
+        expect(groupOf('coOwnershipRate').classList.contains('hidden')).toBe(false);
+    });
+
     test('fictitiousRentRate is hidden when fictitiousRent is 0', () => {
         document.getElementById('fictitiousRent').value = '0';
         updateRateFieldsState();

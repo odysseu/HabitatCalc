@@ -101,7 +101,7 @@ export async function generateReport() {
         price, notary, appreciationRate, agencyCommission, contribution,
         interestRate, loanDuration, insuranceRate, fictitiousRent,
         buyHousingTax, rentingHousingTax, propertyTax, fictitiousRentRate,
-        propertyTaxRate, coOwnershipFees, fileFees, maxDuration, rentingPropertyTaxRate,
+        propertyTaxRate, coOwnershipFees, coOwnershipRate = 0, fileFees, maxDuration, rentingPropertyTaxRate,
         workCost, deferralMonths, noResale
     } = getReportFormValues();
 
@@ -148,6 +148,7 @@ export async function generateReport() {
         annualPropertyTaxRate: safe(propertyTaxRate),
         buyHousingTax: safe(buyHousingTax),
         coOwnershipFees: safe(coOwnershipFees),
+        annualCoOwnershipRate: safe(coOwnershipRate),
         annualAppreciationRate: safe(appreciationRate),
         annualIncomes: safe(cumulIncomes),
         // Per-income deferral: each additional income starts after its own deferral
@@ -165,7 +166,13 @@ export async function generateReport() {
     const pivot = findPivotPointAdaptive(pivotParams);
     
     // Calculate maximum duration to display (in years)
-    const maxCalculatedDurationYears = Math.max(loanDuration, Math.ceil(pivot.totalMonths / 12) + 4);
+    // Keep the base simulation horizon when income moves the pivot earlier:
+    // otherwise the rent series is truncated and appears to stop unexpectedly.
+    const maxCalculatedDurationYears = Math.max(
+        loanDuration,
+        pivotParams.maxDurationYears,
+        Math.ceil(pivot.totalMonths / 12) + 4
+    );
 
     // Generate annual data for the chart from monthly calculations
     // Note: calculateCumulativePurchaseCosts and calculateCumulativeRentCosts use 0-based monthIndex
@@ -219,6 +226,7 @@ export async function generateReport() {
         { label: translations.reportWorkCost, value: `<strong>${workCost.toFixed(2)}\u00A0€</strong>` },
         { label: translations.reportPurchaseTotal, value: `<strong>${purchaseTotal.toFixed(2)}\u00A0€</strong>` },
         { label: translations.reportCoOwnership, value: `<strong>${coOwnershipFees.toFixed(2)}\u00A0€</strong>` },
+        { label: translations.reportCoOwnershipRate, value: `${(safe(coOwnershipRate) * 100).toFixed(2)}\u00A0%` },
         { label: translations.reportBuyHousingTax, value: `<strong>${buyHousingTax.toFixed(2)}\u00A0€</strong>` },
         { label: translations.reportPropertyTax, value: `<strong>${propertyTax.toFixed(2)}\u00A0€</strong>` },
         { label: translations.reportPropertyTaxRate, value: `${(propertyTaxRate * 100).toFixed(2)}\u00A0%` },
@@ -489,7 +497,7 @@ export async function downloadPDF() {
         price, notary, appreciationRate, agencyCommission, contribution,
         interestRate, loanDuration, insuranceRate, fictitiousRent,
         buyHousingTax, rentingHousingTax, propertyTax, fictitiousRentRate,
-        propertyTaxRate, coOwnershipFees, fileFees, maxDuration, rentingPropertyTaxRate,
+        propertyTaxRate, coOwnershipFees, coOwnershipRate = 0, fileFees, maxDuration, rentingPropertyTaxRate,
         workCost, deferralMonths, noResale
     } = getReportFormValues();
 
@@ -520,6 +528,7 @@ export async function downloadPDF() {
         annualPropertyTaxRate: safe(propertyTaxRate),
         buyHousingTax: safe(buyHousingTax),
         coOwnershipFees: safe(coOwnershipFees),
+        annualCoOwnershipRate: safe(coOwnershipRate),
         annualAppreciationRate: safe(appreciationRate),
         annualIncomes: safe(cumulIncomes),
         // Per-income deferral: each additional income starts after its own deferral
@@ -535,7 +544,13 @@ export async function downloadPDF() {
     const pivot = findPivotPointAdaptive(pivotParams);
 
     // Calculate maximum duration to display (in years)
-    const maxCalculatedDurationYears = Math.max(loanDuration, Math.ceil(pivot.totalMonths / 12) + 4);
+    // Keep the base simulation horizon when income moves the pivot earlier:
+    // otherwise the rent series is truncated and appears to stop unexpectedly.
+    const maxCalculatedDurationYears = Math.max(
+        loanDuration,
+        pivotParams.maxDurationYears,
+        Math.ceil(pivot.totalMonths / 12) + 4
+    );
 
     // Generate annual data for the vector chart
     // The purchase cumulative is NOT clamped at 0: negative values (temporary
@@ -561,7 +576,7 @@ export async function downloadPDF() {
         .map(x => `${x.label}: ${Math.max(0, Math.round(x.d.deferralMonths))} ${translations.months || 'mois'}`)
         .join(', ');
     addChoicesTable(doc, translations, margin, tableSpacing, !!noResale, pdfCumulMonthlyIncomes, deferralMonths, pdfIncomeDeferralText);
-    addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate, pdfCumulMonthlyIncomes, !!noResale);
+    addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate, pdfCumulMonthlyIncomes, !!noResale, safe(coOwnershipRate));
     const loanTotalCost = monthlyPayment * effectiveLoanMonths;
     // Compute total interest and total insurance separately using the precise
     // monthly breakdown (insurance on remaining balance, not constant)
@@ -684,6 +699,7 @@ export function findPivotPointAdaptive(pivotParams) {
 export function getReportFormValues() {
     const loanDuration = parseInt(document.getElementById('loanDuration').value);
     const noResaleElement = document.getElementById('no-resale');
+    const coOwnershipRateElement = document.getElementById('coOwnershipRate');
     return {
         price: parseFloat(document.getElementById('price').value),
         notary: parseFloat(document.getElementById('notary').value) / 100,
@@ -703,6 +719,7 @@ export function getReportFormValues() {
         propertyTaxRate: parseFloat(document.getElementById('propertyTaxRate').value) / 100,
         fictitiousRentRate: parseFloat(document.getElementById('fictitiousRentRate').value) / 100,
         coOwnershipFees: parseFloat(document.getElementById('coOwnership').value),
+        coOwnershipRate: coOwnershipRateElement ? parseFloat(coOwnershipRateElement.value) / 100 : 0,
         fileFees: parseFloat(document.getElementById('file-fees').value),
         // Buyer's choice: when checked, the property is never resold (resale value not deducted)
         noResale: noResaleElement ? noResaleElement.checked : false,
@@ -725,7 +742,7 @@ export function calculatePurchaseTotals(price, notary, agencyCommission, fileFee
 /**
  * Adds the purchase table to the PDF.
  */
-export function addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate, cumulMonthlyIncomes = 0, noResale = false) {
+export function addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate, cumulMonthlyIncomes = 0, noResale = false, coOwnershipRate = 0) {
     doc.setFontSize(10);
     const body = [
         [translations.reportPrice, `${price.toFixed(2)} €`],
@@ -738,6 +755,7 @@ export function addPurchaseTable(doc, translations, margin, tableSpacing, price,
         [translations.reportPropertyTaxRate, `${(propertyTaxRate * 100).toFixed(2)} %`],
         [translations.reportBuyHousingTax, `${buyHousingTax.toFixed(0)} €`],
         [translations.reportCoOwnership, `${coOwnershipFees.toFixed(2)} €`],
+        [translations.reportCoOwnershipRate, `${(coOwnershipRate * 100).toFixed(2)} %`],
         [translations.reportAppreciationRate, `${(appreciationRate * 100).toFixed(2)} %`]
     ];
     // Additional incomes during purchase are part of the "buy" scenario

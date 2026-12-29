@@ -40,6 +40,7 @@ describe('Test that all id-ed elements exist in the DOM', () => {
         'agency-commission',
         'workCost',
         'coOwnership',
+        'coOwnershipRate',
         'loan-section',
         'incomes-section',
         'file-fees',

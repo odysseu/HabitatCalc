@@ -19,5 +19,14 @@ describe('Financial Calculations', () => {
       expect(cumulativePurchase.length).toBe(20);
       expect(cumulativePurchase[0]).toBeGreaterThanOrEqual(0);
     });
+
+    test('applies the optional annual co-ownership evolution rate', () => {
+      const args = [0, 0, 0, 0, 0, 0, 0, 0, 2, 1, 0, 1200, 0, 0];
+      const withoutEvolution = calculatePurchaseLosses(...args);
+      const withEvolution = calculatePurchaseLosses(...args, false, 0, 0.1);
+
+      expect(withoutEvolution).toEqual([1200, 2400]);
+      expect(withEvolution).toEqual([1200, 2520]);
+    });
   });
 });

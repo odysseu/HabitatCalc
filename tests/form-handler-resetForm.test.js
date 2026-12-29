@@ -23,7 +23,7 @@ global.fetch = jest.fn((url) => {
     }
 });
 describe('resetForm', () => {
-    let initial_price, initial_notary, initial_appreciation, initial_agency, initial_coOwnership, initial_file, initial_contribution, initial_interestRate, initial_insuranceRate, initial_loanDuration, initial_fictitiousRent, initial_fictitiousRentRate, initialBuyHousingTax, initialRentingHousingTax, initial_propertyTax;
+    let initial_price, initial_notary, initial_appreciation, initial_agency, initial_coOwnership, initial_coOwnershipRate, initial_file, initial_contribution, initial_interestRate, initial_insuranceRate, initial_loanDuration, initial_fictitiousRent, initial_fictitiousRentRate, initialBuyHousingTax, initialRentingHousingTax, initial_propertyTax;
     let mockContext;
     
     beforeAll(() => {
@@ -42,6 +42,7 @@ describe('resetForm', () => {
         initial_appreciation = document.getElementById('appreciation-rate').value;
         initial_agency = document.getElementById('agency-commission').value;
         initial_coOwnership = document.getElementById('coOwnership').value;
+        initial_coOwnershipRate = document.getElementById('coOwnershipRate').value;
         initial_file = document.getElementById('file-fees').value;
         initial_contribution = document.getElementById('contribution').value;
         initial_interestRate = document.getElementById('interest-rate').value;
@@ -60,6 +61,7 @@ describe('resetForm', () => {
         document.getElementById('appreciation-rate').value = '2.3';
         document.getElementById('agency-commission').value = '5';
         document.getElementById('coOwnership').value = '500';
+        document.getElementById('coOwnershipRate').value = '2.5';
         document.getElementById('file-fees').value = '1000';
         document.getElementById('contribution').value = '50000';
         document.getElementById('interest-rate').value = '1';
@@ -84,6 +86,9 @@ describe('resetForm', () => {
         expect(document.getElementById('appreciation-rate').value).toBe(initial_appreciation);
         expect(document.getElementById('agency-commission').value).toBe(initial_agency);
         expect(document.getElementById('coOwnership').value).toBe(initial_coOwnership);
+        expect(document.getElementById('coOwnershipRate').value).toBe(initial_coOwnershipRate);
+        expect(document.getElementById('coOwnershipRate').disabled).toBe(true);
+        expect(document.getElementById('coOwnershipRate').closest('.form-group').classList.contains('hidden')).toBe(true);
         expect(document.getElementById('file-fees').value).toBe(initial_file);
         expect(document.getElementById('contribution').value).toBe(initial_contribution);
         expect(document.getElementById('interest-rate').value).toBe(initial_interestRate);

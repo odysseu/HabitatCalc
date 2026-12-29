@@ -80,6 +80,7 @@ beforeAll(() => {
         reportWorkCost: 'Renovation Works',
         reportPurchaseTotal: 'Purchase Total',
         reportCoOwnership: 'Co-Ownership Fees',
+        reportCoOwnershipRate: 'Co-Ownership Rate',
         reportBuyHousingTax: 'Buy Housing Tax',
         reportPropertyTax: 'Property Tax',
         reportProprietaryTax: 'Proprietary Tax',
@@ -99,9 +100,12 @@ beforeAll(() => {
       1000,
       1000,
       0,
-      0
+      0,
+      false,
+      0.02
     );
     expect(mockDoc.autoTable).toHaveBeenCalled();
+    expect(mockDoc.autoTable.mock.calls[0][0].body).toContainEqual(['Co-Ownership Rate', '2.00 %']);
   });
 
   test('addLoanTable adds a loan table to the PDF', () => {
