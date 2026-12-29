@@ -246,4 +246,44 @@ describe('generateReport', () => {
     expect(parseInt(document.getElementById('repaymentYearDisplay').textContent, 10)).toBeGreaterThan(30);
     document.getElementById('no-resale').checked = false;
   });
+
+  test('summary shows the resale with repayment note only when both choices apply', async () => {
+    const noResale = document.getElementById('no-resale');
+    const repayLoan = document.getElementById('repay-loan-on-resale');
+    const note = document.getElementById('summary-resale-repayment');
+
+    jest.spyOn(require('../js/report-handler.js'), 'generateChart').mockResolvedValue();
+    jest.spyOn(require('../js/report-handler.js'), 'setupPDFDownloadSection').mockImplementation();
+    jest.spyOn(require('../js/form-handler.js'), 'extractIncomes').mockReturnValue(0);
+    jest.spyOn(require('../js/handle-language.js'), 'loadTranslations').mockResolvedValue({
+      reportTitle: 'Report Title',
+      summaryResaleRepayment: 'RESALE AND REPAYMENT NOTE',
+      year: 'year',
+      years: 'years',
+      month: 'month',
+      months: 'months',
+      and: 'and',
+      graphTitle: 'Graph Title'
+    });
+
+    noResale.checked = false;
+    repayLoan.checked = true;
+    await generateReport();
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe('RESALE AND REPAYMENT NOTE');
+
+    repayLoan.checked = false;
+    await generateReport();
+    expect(note.hidden).toBe(true);
+
+    // The report must also enforce the dependency if a stale checkbox value
+    // is supplied programmatically without running the UI state updater.
+    noResale.checked = true;
+    repayLoan.checked = true;
+    await generateReport();
+    expect(note.hidden).toBe(true);
+
+    noResale.checked = false;
+    repayLoan.checked = false;
+  });
 });

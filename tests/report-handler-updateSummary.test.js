@@ -7,6 +7,7 @@ document.body.innerHTML = `
   <div id="cumulativePurchaseDisplay"></div>
   <div id="yearlyAverageDisplay"></div>
   <div id="monthlyAverageDisplay"></div>
+  <p id="summary-resale-repayment" hidden></p>
 `;
 
 describe('updateSummary', () => {
@@ -90,5 +91,24 @@ describe('updateSummary', () => {
     expect(document.getElementById('summary-part2').textContent).toBe('ORIGINAL TEXT');
 
     part2.remove();
+  });
+
+  test('shows the resale and loan repayment note only when that scenario applies', () => {
+    const note = document.getElementById('summary-resale-repayment');
+    const translations = {
+      summaryResaleRepayment: 'At that point, the property is resold and the loan is repaid.'
+    };
+
+    updateSummary(5, 1000, translations, true);
+    expect(note.hidden).toBe(false);
+    expect(note.textContent).toBe(translations.summaryResaleRepayment);
+
+    updateSummary(5, 1000, translations, false);
+    expect(note.hidden).toBe(true);
+
+    // Calls from older callers also hide a note left visible by a previous report.
+    note.hidden = false;
+    updateSummary(5, 1000, translations);
+    expect(note.hidden).toBe(true);
   });
 });

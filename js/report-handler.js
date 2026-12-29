@@ -14,8 +14,9 @@ import { forceLightMode, restoreMode } from './dark-mode.js';
  * @param {Object|number} pivot - Either a pivot point object {years, months, totalMonths} or a year number
  * @param {number} cumulativePurchase - Cumulative purchase losses at pivot point
  * @param {Object} translations - Translation object
+ * @param {boolean} resaleWithLoanRepayment - Whether the pivot assumes a resale with loan repayment
  */
-export function updateSummary(pivot, cumulativePurchase, translations = {}) {
+export function updateSummary(pivot, cumulativePurchase, translations = {}, resaleWithLoanRepayment = false) {
     let repaymentYear, repaymentMonth, totalMonths;
     
     // Handle both old format (number) and new format (object)
@@ -74,6 +75,15 @@ export function updateSummary(pivot, cumulativePurchase, translations = {}) {
     
     document.getElementById('cumulativePurchaseDisplay').innerHTML = `<strong>${cumulativePurchase.toFixed(0)}\u00A0€</strong>`;
 
+    const resaleRepaymentNote = document.getElementById('summary-resale-repayment');
+    if (resaleRepaymentNote) {
+        resaleRepaymentNote.textContent = translations.summaryResaleRepayment
+            || 'À cette échéance, le bien est revendu et le prêt est remboursé.';
+        // Always reapply the state so a previous simulation cannot leave the
+        // note visible after the resale or repayment option has changed.
+        resaleRepaymentNote.hidden = !resaleWithLoanRepayment;
+    }
+
     // Adapt the discourse when the cumulative purchase cost at the pivot is negative
     // (e.g. with a large deferral the purchase cumulative is never above the rent
     // cumulative except in the first year): a negative cumulative cost is a gain, not
@@ -129,7 +139,7 @@ export async function generateReport() {
         interestRate, loanDuration, insuranceRate, fictitiousRent,
         buyHousingTax, rentingHousingTax, propertyTax, fictitiousRentRate,
         propertyTaxRate, coOwnershipFees, coOwnershipRate = 0, fileFees, maxDuration, rentingPropertyTaxRate,
-        workCost, deferralMonths, noResale
+        workCost, deferralMonths, noResale, repayLoanOnResale
     } = getReportFormValues();
 
     const { notaryFees, agencyCommissionFees, purchaseTotal, borrowedAmount } = calculatePurchaseTotals(price, notary, agencyCommission, fileFees, contribution, workCost);
@@ -181,6 +191,7 @@ export async function generateReport() {
         // Per-income deferral: each additional income starts after its own deferral
         incomes: incomeDetails.map(d => ({ annualIncome: safe(d.annualIncome), deferralMonths: Math.max(0, Math.round(d.deferralMonths || 0)) })),
         noResale: !!noResale,
+        repayLoanOnResale: !noResale && !!repayLoanOnResale,
         baseMonthlyRent: safe(fictitiousRent),
         annualRentRate: safe(fictitiousRentRate),
         monthlyRentingPropertyTax: safe(rentingHousingTax) / 12,
@@ -221,7 +232,12 @@ export async function generateReport() {
 
     const language = document.getElementById('language-select').value;
     const translations = await loadTranslations(language);
-    updateSummary(pivot, cumulativePurchaseUntilRepayment, translations);
+    updateSummary(
+        pivot,
+        cumulativePurchaseUntilRepayment,
+        translations,
+        !noResale && !!repayLoanOnResale
+    );
 
     const simulationContainer = document.getElementById('simulation');
     simulationContainer.className = 'simulation';
@@ -229,8 +245,8 @@ export async function generateReport() {
     simulationContainer.appendChild(createSectionTitle(translations.reportTitle));
 
     // "Choices" section first: it states the decisions the simulation is based on
-    // (resale or not, additional incomes during purchase, total deferral), so that a
-    // printed report is self-explanatory for a bank or a broker
+    // (resale or not, loan repayment on resale, additional incomes during purchase,
+    // total deferral), so that a printed report is self-explanatory for a bank or a broker
     const deferralMonthsRounded = Math.max(0, Math.round(safe(deferralMonths)));
     // Keep the total monthly income and its deferred details in the same cell.
     const incomeDeferralText = formatIncomeDeferralDetails(incomeDetails, translations);
@@ -242,6 +258,14 @@ export async function generateReport() {
         { label: translations.choiceIncomesLabel, value: incomeChoiceValue },
         { label: translations.choiceDeferralLabel, value: `<strong>${deferralMonthsRounded}\u00A0${translations.months || 'mois'}</strong>` }
     ];
+    if (!noResale) {
+        choicesRows.splice(1, 0, {
+            label: translations.choiceRepayLoanLabel || 'Loan repayment on resale',
+            value: `<strong>${repayLoanOnResale
+                ? (translations.choiceRepayLoanYesDesc || 'Yes — the outstanding balance is paid from the resale proceeds')
+                : (translations.choiceRepayLoanNoDesc || 'No — the outstanding balance is not paid from the resale proceeds')}</strong>`
+        });
+    }
     simulationContainer.appendChild(createCollapsibleResultsSection(translations.reportChoices, choicesRows));
 
     const purchaseRows = [
@@ -263,6 +287,12 @@ export async function generateReport() {
         purchaseRows.push({ label: translations.reportMonthlyAgregatedIncome, value: `<strong>${cumulMonthlyIncomes.toFixed(2)}\u00A0€</strong>` });
     }
     purchaseRows.push({ label: translations.reportResale, value: `<strong>${noResale ? (translations.no || 'Non') : (translations.yes || 'Oui')}</strong>` });
+    if (!noResale) {
+        purchaseRows.push({
+            label: translations.reportRepayLoanOnResale || translations.choiceRepayLoanLabel || 'Loan repayment on resale',
+            value: `<strong>${repayLoanOnResale ? (translations.yes || 'Yes') : (translations.no || 'No')}</strong>`
+        });
+    }
     simulationContainer.appendChild(createCollapsibleResultsSection(
         translations.reportPurchase,
         purchaseRows
@@ -523,7 +553,7 @@ export async function downloadPDF() {
         interestRate, loanDuration, insuranceRate, fictitiousRent,
         buyHousingTax, rentingHousingTax, propertyTax, fictitiousRentRate,
         propertyTaxRate, coOwnershipFees, coOwnershipRate = 0, fileFees, maxDuration, rentingPropertyTaxRate,
-        workCost, deferralMonths, noResale
+        workCost, deferralMonths, noResale, repayLoanOnResale
     } = getReportFormValues();
 
     const { notaryFees, agencyCommissionFees, purchaseTotal, borrowedAmount } = calculatePurchaseTotals(price, notary, agencyCommission, fileFees, contribution, workCost);
@@ -559,6 +589,7 @@ export async function downloadPDF() {
         // Per-income deferral: each additional income starts after its own deferral
         incomes: incomeDetails.map(d => ({ annualIncome: safe(d.annualIncome), deferralMonths: Math.max(0, Math.round(d.deferralMonths || 0)) })),
         noResale: !!noResale,
+        repayLoanOnResale: !noResale && !!repayLoanOnResale,
         baseMonthlyRent: safe(fictitiousRent),
         annualRentRate: safe(fictitiousRentRate),
         monthlyRentingPropertyTax: safe(rentingHousingTax) / 12,
@@ -595,8 +626,8 @@ export async function downloadPDF() {
     addPDFHeader(doc, translations, margin);
     const pdfCumulMonthlyIncomes = cumulIncomes / 12;
     // Use the same per-income wording as the HTML choices table.
-    addChoicesTable(doc, translations, margin, tableSpacing, !!noResale, pdfCumulMonthlyIncomes, deferralMonths, incomeDetails);
-    addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate, pdfCumulMonthlyIncomes, !!noResale, safe(coOwnershipRate));
+    addChoicesTable(doc, translations, margin, tableSpacing, !!noResale, pdfCumulMonthlyIncomes, deferralMonths, incomeDetails, !noResale && !!repayLoanOnResale);
+    addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate, pdfCumulMonthlyIncomes, !!noResale, safe(coOwnershipRate), !noResale && !!repayLoanOnResale);
     const loanTotalCost = monthlyPayment * effectiveLoanMonths;
     // Compute total interest and total insurance separately using the precise
     // monthly breakdown (insurance on remaining balance, not constant)
@@ -719,7 +750,12 @@ export function findPivotPointAdaptive(pivotParams) {
 export function getReportFormValues() {
     const loanDuration = parseInt(document.getElementById('loanDuration').value);
     const noResaleElement = document.getElementById('no-resale');
+    const repayLoanOnResaleElement = document.getElementById('repay-loan-on-resale');
     const coOwnershipRateElement = document.getElementById('coOwnershipRate');
+    const noResale = noResaleElement ? noResaleElement.checked : false;
+    const repayLoanOnResale = Boolean(
+        !noResale && repayLoanOnResaleElement && repayLoanOnResaleElement.checked
+    );
     return {
         price: parseFloat(document.getElementById('price').value),
         notary: parseFloat(document.getElementById('notary').value) / 100,
@@ -742,7 +778,9 @@ export function getReportFormValues() {
         coOwnershipRate: coOwnershipRateElement ? parseFloat(coOwnershipRateElement.value) / 100 : 0,
         fileFees: parseFloat(document.getElementById('file-fees').value),
         // Buyer's choice: when checked, the property is never resold (resale value not deducted)
-        noResale: noResaleElement ? noResaleElement.checked : false,
+        noResale,
+        // Repayment is ignored unless the property is actually resold.
+        repayLoanOnResale,
         // Adaptive horizon: between MIN and MAX simulation years, around the loan duration
         maxDuration: Math.max(MIN_SIMULATION_YEARS, Math.min(MAX_SIMULATION_YEARS, (loanDuration || 0) + 10))
     };
@@ -762,7 +800,7 @@ export function calculatePurchaseTotals(price, notary, agencyCommission, fileFee
 /**
  * Adds the purchase table to the PDF.
  */
-export function addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate, cumulMonthlyIncomes = 0, noResale = false, coOwnershipRate = 0) {
+export function addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate, cumulMonthlyIncomes = 0, noResale = false, coOwnershipRate = 0, repayLoanOnResale = false) {
     doc.setFontSize(10);
     const body = [
         [translations.reportPrice, `${price.toFixed(2)} €`],
@@ -783,6 +821,12 @@ export function addPurchaseTable(doc, translations, margin, tableSpacing, price,
         body.push([translations.reportMonthlyAgregatedIncome, `${cumulMonthlyIncomes.toFixed(2)} €`]);
     }
     body.push([translations.reportResale, noResale ? (translations.no || 'Non') : (translations.yes || 'Oui')]);
+    if (!noResale) {
+        body.push([
+            translations.reportRepayLoanOnResale || translations.choiceRepayLoanLabel || 'Loan repayment on resale',
+            repayLoanOnResale ? (translations.yes || 'Yes') : (translations.no || 'No')
+        ]);
+    }
     doc.autoTable({
         startY: doc.lastAutoTable ? doc.lastAutoTable.finalY + tableSpacing : margin + tableSpacing,
         head: [[translations.reportPurchase, translations.reportValue]],
@@ -837,23 +881,32 @@ export function addRentingTable(doc, translations, margin, tableSpacing, fictiti
 
 /**
  * Adds the "simulation choices" table to the PDF: the decisions the simulation is
- * based on (resale or not, additional incomes during purchase, total deferral), so a
- * printed report is self-explanatory for a bank or a broker.
+ * based on (resale or not, loan repayment on resale, additional incomes during
+ * purchase, total deferral), so a printed report is self-explanatory for a bank or a broker.
  */
-export function addChoicesTable(doc, translations, margin, tableSpacing, noResale, cumulMonthlyIncomes, deferralMonths, incomeDetails = []) {
+export function addChoicesTable(doc, translations, margin, tableSpacing, noResale, cumulMonthlyIncomes, deferralMonths, incomeDetails = [], repayLoanOnResale = false) {
     doc.setFontSize(10);
     const incomeDeferralsText = formatIncomeDeferralDetails(incomeDetails, translations);
     const incomeChoiceValue = cumulMonthlyIncomes > 0
         ? `${cumulMonthlyIncomes.toFixed(2)} €/${translations.month || 'mois'}${incomeDeferralsText ? `\n${incomeDeferralsText}` : ''}`
         : (translations.choiceNoIncomes || 'Aucun');
+    const body = [
+        [translations.choiceResaleLabel, noResale ? (translations.choiceResaleNoDesc || 'Non') : (translations.choiceResaleYesDesc || 'Oui')],
+        [translations.choiceIncomesLabel, incomeChoiceValue],
+        [translations.choiceDeferralLabel, `${Math.max(0, Math.round(deferralMonths || 0))} ${translations.months || 'mois'}`]
+    ];
+    if (!noResale) {
+        body.splice(1, 0, [
+            translations.choiceRepayLoanLabel || 'Loan repayment on resale',
+            repayLoanOnResale
+                ? (translations.choiceRepayLoanYesDesc || 'Yes — the outstanding balance is paid from the resale proceeds')
+                : (translations.choiceRepayLoanNoDesc || 'No — the outstanding balance is not paid from the resale proceeds')
+        ]);
+    }
     doc.autoTable({
         startY: doc.lastAutoTable ? doc.lastAutoTable.finalY + tableSpacing : margin + tableSpacing,
         head: [[translations.reportChoices, translations.reportValue]],
-        body: [
-            [translations.choiceResaleLabel, noResale ? (translations.choiceResaleNoDesc || 'Non') : (translations.choiceResaleYesDesc || 'Oui')],
-            [translations.choiceIncomesLabel, incomeChoiceValue],
-            [translations.choiceDeferralLabel, `${Math.max(0, Math.round(deferralMonths || 0))} ${translations.months || 'mois'}`]
-        ],
+        body,
         styles: { fontSize: 10, cellPadding: 0.5, overflow: 'linebreak', halign: 'left', valign: 'middle', lineWidth: 0.1 },
         headStyles: { fontStyle: 'bold' }
     });

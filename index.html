@@ -114,6 +114,10 @@
                                     <input type="checkbox" id="no-resale" name="no-resale">
                                     <label for="no-resale" data-i18n="noResale" data-i18n-help="helpNoResale">Ne pas revendre le bien</label>
                                 </div>
+                                <div class="form-group form-group-checkbox">
+                                    <input type="checkbox" id="repay-loan-on-resale" name="repay-loan-on-resale">
+                                    <label for="repay-loan-on-resale" data-i18n="repayLoanOnResale" data-i18n-help="helpRepayLoanOnResale">Rembourser le prêt lors de la revente</label>
+                                </div>
                             </div>
                         </div>
                         <div class="form-section">
@@ -218,6 +222,7 @@
                             <strong id="cumulativePurchaseDisplay">Y&nbsp;€</strong>
                             <span>.</span>
                         </p>
+                        <p id="summary-resale-repayment" data-i18n="summaryResaleRepayment" hidden>À cette échéance, le bien est revendu et le prêt est remboursé.</p>
                         <p>
                             <span id="summary-part3" data-i18n="summaryPart3">Cela représente environ </span>
                             <strong id="yearlyAverageDisplay">Z&nbsp;€</strong>
