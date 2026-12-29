@@ -151,7 +151,7 @@
     "summaryPart5": "\u00A0per month",
     "summaryResaleRepayment": "At that point, the property is resold and the loan is repaid.",
     "title": "Property Project Calculator",
-    "welcomeMessage": "Welcome!<br /><br />This tool is a property investment calculator to know when it becomes profitable to buy a property rather than rent it.",
+    "welcomeMessage": "Welcome!<br /><br />This tool is a property investment calculator to know when it becomes profitable to buy a property rather than rent it.<br /><br />The chart shows the cumulative spendings in each scenario. The cost of new housing after an actual sale is not modeled.",
     "workCost": "Renovation works\u00A0(€)",
     "year": "year",
     "years": "years",

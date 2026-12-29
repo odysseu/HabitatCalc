@@ -151,7 +151,7 @@
     "summaryPart5": "\u00A0par mois",
     "summaryResaleRepayment": "À cette échéance, le bien est revendu et le prêt est remboursé.",
     "title": "Calculette Projet Immobilier",
-    "welcomeMessage": "Bienvenue\u00A0!<br /><br />Cet outil est une calculatrice d'investissement immobilier pour savoir quand il devient rentable d'acheter un bien plutôt que de le louer.",
+    "welcomeMessage": "Bienvenue\u00A0!<br /><br />Cet outil est une calculatrice d'investissement immobilier pour savoir quand il devient rentable d'acheter un bien plutôt que de le louer.<br /><br />Dans le graphique, les courbes montrent les dépenses cumulées pour chaque cas. Le coût d'un nouveau logement après une vente effective n'est pas modélisé.",
     "workCost": "Travaux\u00A0(€)",
     "year": "an",
     "years": "ans",
