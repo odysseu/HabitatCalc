@@ -94,6 +94,33 @@ export function updateSummary(pivot, cumulativePurchase, translations = {}) {
 }
 
 /**
+ * Formats the deferred part of the additional incomes for the choices table.
+ * Amounts in `incomeDetails` are annual; the displayed details are monthly.
+ * A legacy formatted string is accepted for callers of the PDF helper.
+ */
+export function formatIncomeDeferralDetails(incomeDetails, translations = {}) {
+    if (typeof incomeDetails === 'string') return incomeDetails;
+    if (!Array.isArray(incomeDetails)) return '';
+
+    const prefix = translations.choiceIncomesDetailPrefix || 'dont';
+    const after = translations.choiceIncomeDeferralAfter || 'au bout de';
+    const details = incomeDetails
+        .map(income => ({
+            annualIncome: Number(income && income.annualIncome),
+            deferralMonths: Math.max(0, Math.round(Number(income && income.deferralMonths) || 0))
+        }))
+        .filter(income => Number.isFinite(income.annualIncome) && income.annualIncome > 0 && income.deferralMonths > 0)
+        .map(income => {
+            const monthLabel = income.deferralMonths === 1
+                ? (translations.month || 'mois')
+                : (translations.months || 'mois');
+            return `${(income.annualIncome / 12).toFixed(2)} € ${after} ${income.deferralMonths} ${monthLabel}`;
+        });
+
+    return details.length > 0 ? `${prefix} ${details.join(', ')}.` : '';
+}
+
+/**
  * Generates a financial report based on form inputs.
  */
 export async function generateReport() {
@@ -205,17 +232,15 @@ export async function generateReport() {
     // (resale or not, additional incomes during purchase, total deferral), so that a
     // printed report is self-explanatory for a bank or a broker
     const deferralMonthsRounded = Math.max(0, Math.round(safe(deferralMonths)));
-    // Per-income deferral summary: only the incomes that actually have a deferral
-    const incomeDeferralText = incomeDetails
-        .map((d, i) => ({ d, label: `${translations.choiceIncomesLabel || 'Revenus'} ${i + 1}` }))
-        .filter(x => x.d.deferralMonths > 0)
-        .map(x => `${x.label}: ${Math.max(0, Math.round(x.d.deferralMonths))}\u00A0${translations.months || 'mois'}`)
-        .join(', ');
+    // Keep the total monthly income and its deferred details in the same cell.
+    const incomeDeferralText = formatIncomeDeferralDetails(incomeDetails, translations);
+    const incomeChoiceValue = cumulMonthlyIncomes > 0
+        ? `<strong>${cumulMonthlyIncomes.toFixed(2)}\u00A0€/${translations.month || 'mois'}</strong>${incomeDeferralText ? `<br><small>${incomeDeferralText}</small>` : ''}`
+        : (translations.choiceNoIncomes || 'Aucun');
     const choicesRows = [
         { label: translations.choiceResaleLabel, value: `<strong>${noResale ? (translations.choiceResaleNoDesc || 'Non') : (translations.choiceResaleYesDesc || 'Oui')}</strong>` },
-        { label: translations.choiceIncomesLabel, value: cumulMonthlyIncomes > 0 ? `<strong>${cumulMonthlyIncomes.toFixed(2)}\u00A0€/${translations.month || 'mois'}</strong>` : (translations.choiceNoIncomes || 'Aucun') },
-        { label: translations.choiceDeferralLabel, value: `<strong>${deferralMonthsRounded}\u00A0${translations.months || 'mois'}</strong>` },
-        { label: translations.choiceIncomeDeferralLabel, value: `<strong>${incomeDeferralText || `0\u00A0${translations.months || 'mois'}`}</strong>` }
+        { label: translations.choiceIncomesLabel, value: incomeChoiceValue },
+        { label: translations.choiceDeferralLabel, value: `<strong>${deferralMonthsRounded}\u00A0${translations.months || 'mois'}</strong>` }
     ];
     simulationContainer.appendChild(createCollapsibleResultsSection(translations.reportChoices, choicesRows));
 
@@ -569,13 +594,8 @@ export async function downloadPDF() {
 
     addPDFHeader(doc, translations, margin);
     const pdfCumulMonthlyIncomes = cumulIncomes / 12;
-    // Per-income deferral summary for the choices table
-    const pdfIncomeDeferralText = incomeDetails
-        .map((d, i) => ({ d, label: `${translations.choiceIncomesLabel || 'Incomes'} ${i + 1}` }))
-        .filter(x => x.d.deferralMonths > 0)
-        .map(x => `${x.label}: ${Math.max(0, Math.round(x.d.deferralMonths))} ${translations.months || 'mois'}`)
-        .join(', ');
-    addChoicesTable(doc, translations, margin, tableSpacing, !!noResale, pdfCumulMonthlyIncomes, deferralMonths, pdfIncomeDeferralText);
+    // Use the same per-income wording as the HTML choices table.
+    addChoicesTable(doc, translations, margin, tableSpacing, !!noResale, pdfCumulMonthlyIncomes, deferralMonths, incomeDetails);
     addPurchaseTable(doc, translations, margin, tableSpacing, price, notaryFees, appreciationRate, agencyCommissionFees, workCost, purchaseTotal, coOwnershipFees, buyHousingTax, fileFees, propertyTax, propertyTaxRate, pdfCumulMonthlyIncomes, !!noResale, safe(coOwnershipRate));
     const loanTotalCost = monthlyPayment * effectiveLoanMonths;
     // Compute total interest and total insurance separately using the precise
@@ -820,16 +840,19 @@ export function addRentingTable(doc, translations, margin, tableSpacing, fictiti
  * based on (resale or not, additional incomes during purchase, total deferral), so a
  * printed report is self-explanatory for a bank or a broker.
  */
-export function addChoicesTable(doc, translations, margin, tableSpacing, noResale, cumulMonthlyIncomes, deferralMonths, incomeDeferralsText = '') {
+export function addChoicesTable(doc, translations, margin, tableSpacing, noResale, cumulMonthlyIncomes, deferralMonths, incomeDetails = []) {
     doc.setFontSize(10);
+    const incomeDeferralsText = formatIncomeDeferralDetails(incomeDetails, translations);
+    const incomeChoiceValue = cumulMonthlyIncomes > 0
+        ? `${cumulMonthlyIncomes.toFixed(2)} €/${translations.month || 'mois'}${incomeDeferralsText ? `\n${incomeDeferralsText}` : ''}`
+        : (translations.choiceNoIncomes || 'Aucun');
     doc.autoTable({
         startY: doc.lastAutoTable ? doc.lastAutoTable.finalY + tableSpacing : margin + tableSpacing,
         head: [[translations.reportChoices, translations.reportValue]],
         body: [
             [translations.choiceResaleLabel, noResale ? (translations.choiceResaleNoDesc || 'Non') : (translations.choiceResaleYesDesc || 'Oui')],
-            [translations.choiceIncomesLabel, cumulMonthlyIncomes > 0 ? `${cumulMonthlyIncomes.toFixed(2)} €/mois` : (translations.choiceNoIncomes || 'Aucun')],
-            [translations.choiceDeferralLabel, `${Math.max(0, Math.round(deferralMonths || 0))} ${translations.months || 'mois'}`],
-            [translations.choiceIncomeDeferralLabel, incomeDeferralsText || `0 ${translations.months || 'mois'}`]
+            [translations.choiceIncomesLabel, incomeChoiceValue],
+            [translations.choiceDeferralLabel, `${Math.max(0, Math.round(deferralMonths || 0))} ${translations.months || 'mois'}`]
         ],
         styles: { fontSize: 10, cellPadding: 0.5, overflow: 'linebreak', halign: 'left', valign: 'middle', lineWidth: 0.1 },
         headStyles: { fontStyle: 'bold' }

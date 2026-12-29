@@ -647,8 +647,12 @@ input:checked+.slider:before {
 .help-icon {
     cursor: pointer;
     position: relative;
-    display: inline-block;
+    display: none;
     color: var(--help-icon-color);
+}
+
+body.form-help-enabled .help-icon {
+    display: inline-block;
 }
 
 .help-text {
@@ -999,6 +1003,28 @@ input:checked+.slider:before {
 .help-icon-container:hover #help-icon-tooltip {
     visibility: visible;
     opacity: 1;
+}
+
+.help-display-setting {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 12px 40px 12px 0;
+    padding: 10px 12px;
+    background-color: var(--input-bg);
+    border: 1px solid var(--border-color);
+    border-radius: 4px;
+    cursor: pointer;
+}
+
+.help-display-setting .help-switch {
+    flex: 0 0 auto;
+}
+
+.help-switch input:focus-visible + .slider {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 2px;
 }
 
 /* Help Modal Styles */

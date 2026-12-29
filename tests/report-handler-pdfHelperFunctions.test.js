@@ -172,7 +172,9 @@ beforeAll(() => {
         choiceIncomesLabel: 'Additional incomes during purchase',
         choiceNoIncomes: 'None',
         choiceDeferralLabel: 'Total repayment deferral',
-        choiceIncomeDeferralLabel: 'Deferral before receiving the additional incomes',
+        choiceIncomesDetailPrefix: 'including',
+        choiceIncomeDeferralAfter: 'after',
+        month: 'month',
         months: 'months',
       },
       20,
@@ -180,14 +182,21 @@ beforeAll(() => {
       true,   // noResale
       4000,   // monthly incomes
       24,     // loan deferral months
-      'Additional incomes 1: 6 months' // per-income deferral summary
+      [
+        { annualIncome: 12000, deferralMonths: 6 },
+        { annualIncome: 24000, deferralMonths: 12 },
+        { annualIncome: 12000, deferralMonths: 0 }
+      ]
     );
     expect(mockDoc.autoTable).toHaveBeenCalled();
     const body = mockDoc.autoTable.mock.calls[0][0].body;
+    expect(body).toHaveLength(3);
     expect(body[0]).toEqual(['Resale of the property at the end', 'No']);
-    expect(body[1]).toEqual(['Additional incomes during purchase', '4000.00 €/mois']);
+    expect(body[1]).toEqual([
+      'Additional incomes during purchase',
+      '4000.00 €/month\nincluding 1000.00 € after 6 months, 2000.00 € after 12 months.'
+    ]);
     expect(body[2]).toEqual(['Total repayment deferral', '24 months']);
-    expect(body[3]).toEqual(['Deferral before receiving the additional incomes', 'Additional incomes 1: 6 months']);
   });
 
   test('addRepaymentYear adds the repayment year to the PDF', () => {

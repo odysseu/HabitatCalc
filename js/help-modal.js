@@ -4,6 +4,7 @@
  */
 
 import { loadTranslations } from './handle-language.js';
+import { applyFormHelpVisibility, isFormHelpEnabled, setFormHelpEnabled } from './form-help.js';
 
 let helpModal = null;
 let helpModalOverlay = null;
@@ -58,6 +59,16 @@ async function loadHelpModal() {
  * Attaches event listeners to help modal elements
  */
 function attachHelpModalEventListeners() {
+    // Optional form-field help is off unless the user enables it here.
+    const formHelpToggle = document.getElementById('form-help-toggle');
+    if (formHelpToggle) {
+        formHelpToggle.checked = isFormHelpEnabled();
+        applyFormHelpVisibility();
+        formHelpToggle.addEventListener('change', () => {
+            setFormHelpEnabled(formHelpToggle.checked);
+        });
+    }
+
     // Help icon click
     helpIcon.addEventListener('click', openHelpModal);
     

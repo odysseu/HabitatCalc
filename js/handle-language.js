@@ -4,6 +4,7 @@
 // It uses the Fetch API to load translation files in JSON format and updates the DOM elements with the translated text.
 
 import { calculateAPR } from './form-handler.js';
+import { applyFormHelpVisibility } from './form-help.js';
 
 export async function initiateLanguageSelection() {
     const languageSelect = document.getElementById('language-select');
@@ -76,6 +77,9 @@ function updateElementsWithDataI18n(translations) {
         const aprValue = aprElement.textContent.match(/[\d.]+/)?.[0] || '0.00';
         aprElement.textContent = `${translations.APR}: ${aprValue}%`;
     }
+
+    // Keep newly injected help icons in sync with the current toggle state.
+    applyFormHelpVisibility();
 }
 
 export async function updateAPRLabel(apr, translations) {

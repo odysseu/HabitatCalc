@@ -3,6 +3,13 @@
     <div class="help-modal-content">
         <button class="help-modal-close" id="help-modal-close">×</button>
         <h2 id="help-modal-title" data-i18n="helpTitle">Aide</h2>
+        <label class="help-display-setting" for="form-help-toggle">
+            <span data-i18n="helpShowFieldTexts">Afficher les textes d’aide des champs du formulaire</span>
+            <span class="switch help-switch">
+                <input type="checkbox" id="form-help-toggle">
+                <span class="slider round"></span>
+            </span>
+        </label>
         <div class="help-modal-body">
             <div class="formula">
                 <h3 data-i18n="helpFormulasHeading">Formules utilisées</h3>
@@ -25,6 +32,7 @@
                 <div class="help-formula-item">
                     <p><strong data-i18n="helpAPR">TAEG (Taux Annuel Effectif Global) :</strong></p>
                     <p><span class="math" data-i18n="helpAPRFormula"></span></p>
+                    <p class="formula-desc" data-i18n="helpAPRFormulaDesc"></p>
                 </div>
 
                 <div class="help-formula-item">

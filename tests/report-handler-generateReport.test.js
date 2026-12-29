@@ -129,6 +129,11 @@ describe('generateReport', () => {
   });
 
   test('purchase section shows the additional income and the resale choice of the buy scenario', async () => {
+    const incomeDetailsSpy = jest.spyOn(require('../js/form-handler.js'), 'extractIncomesDetails').mockReturnValue([
+      { annualIncome: 12000, deferralMonths: 6 },
+      { annualIncome: 24000, deferralMonths: 12 },
+      { annualIncome: 12000, deferralMonths: 0 }
+    ]);
     // Note: generateReport calls the module-local getReportFormValues, so the DOM is
     // the reliable way to drive the form values here: check "no resale" for real
     document.getElementById('no-resale').checked = true;
@@ -168,7 +173,8 @@ describe('generateReport', () => {
       choiceIncomesLabel: 'Additional incomes during purchase',
       choiceNoIncomes: 'None',
       choiceDeferralLabel: 'Total repayment deferral',
-      choiceIncomeDeferralLabel: 'Deferral before receiving the additional incomes',
+      choiceIncomesDetailPrefix: 'including',
+      choiceIncomeDeferralAfter: 'after',
       month: 'month',
       months: 'months',
       year: 'Year',
@@ -203,7 +209,14 @@ describe('generateReport', () => {
     expect(choicesSection.textContent).toContain('Additional incomes during purchase');
     expect(choicesSection.textContent).toContain('4000');
     expect(choicesSection.textContent).toContain('Total repayment deferral');
-    expect(choicesSection.textContent).toContain('Deferral before receiving the additional incomes');
+    expect(choicesSection.textContent).not.toContain('Deferral before receiving the additional incomes');
+    expect(choicesSection.querySelectorAll('tr')).toHaveLength(3);
+    const incomeRow = Array.from(choicesSection.querySelectorAll('tr'))
+      .find(tr => tr.cells[0].textContent === 'Additional incomes during purchase');
+    expect(incomeRow).toBeDefined();
+    expect(incomeRow.cells[1].textContent).toContain('4000.00');
+    expect(incomeRow.cells[1].textContent).toContain('including 1000.00 € after 6 months, 2000.00 € after 12 months.');
+    expect(incomeRow.cells[1].querySelector('small')).not.toBeNull();
 
     const purchaseSection = findSection('Purchase');
     // The additional incomes during purchase are part of the buy scenario
@@ -217,6 +230,7 @@ describe('generateReport', () => {
     // The additional incomes must NOT appear in the renting section anymore
     const rentingSection = findSection('Renting');
     expect(rentingSection.textContent).not.toContain('Monthly Aggregated Income');
+    incomeDetailsSpy.mockRestore();
   });
 
   test('without resale and without incomes, the crossing beyond 30 years is still found', async () => {
