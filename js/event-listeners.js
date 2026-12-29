@@ -48,6 +48,12 @@ document.addEventListener('DOMContentLoaded', async function () {
     });
     // Evolution-rate inputs are active only when the base value they rate is not 0
     updateRateFieldsState();
+    // The loan-repayment choice depends on the resale choice. This target listener
+    // runs before the form's bubbling change listener regenerates the report.
+    const noResaleToggle = document.getElementById('no-resale');
+    if (noResaleToggle) {
+        noResaleToggle.addEventListener('change', updateRateFieldsState);
+    }
     ['propertyTax', 'coOwnership', 'rentingHousingTax', 'fictitiousRent'].forEach(id => {
         const el = document.getElementById(id);
         if (el) {

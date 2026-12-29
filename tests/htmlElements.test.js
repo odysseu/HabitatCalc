@@ -57,6 +57,7 @@ describe('Test that all id-ed elements exist in the DOM', () => {
         'rentingHousingTax',
         'propertyTax',
         'no-resale',
+        'repay-loan-on-resale',
         'incomes-container',
         'income-0',
         'income-share-0',
@@ -81,7 +82,8 @@ describe('Test that all id-ed elements exist in the DOM', () => {
         'summary-part1',
         'repaymentYearDisplay',
         'summary-part2',
-        'cumulativePurchaseDisplay'
+        'cumulativePurchaseDisplay',
+        'summary-resale-repayment'
     ];
 
     ids.forEach(id => {

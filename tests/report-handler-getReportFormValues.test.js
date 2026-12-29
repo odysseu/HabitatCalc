@@ -51,6 +51,7 @@ describe('getReportFormValues', () => {
         expect(result.coOwnershipRate).toBe(0);
         expect(result.fileFees).toBe(0);
         expect(result.noResale).toBe(false); // checkbox unchecked by default
+        expect(result.repayLoanOnResale).toBe(false); // opt-in, and only valid with resale
         expect(result.maxDuration).toBe(30); // Adaptive: max(30, min(50, loanDuration 20 + 10)) = 30
     });
 

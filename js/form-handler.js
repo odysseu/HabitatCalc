@@ -139,6 +139,33 @@ export function calculateMonthlyPaymentBreakdown(
 }
 
 /**
+ * Calculates the outstanding loan balance after a number of elapsed months.
+ * `monthIndex` has the same meaning as in calculateCumulativePurchaseCosts:
+ * zero is the loan inception and each increment represents one elapsed month.
+ * The monthly breakdown is used so capitalized interest during a total deferral
+ * is reflected in the balance as well.
+ * @param {number} borrowedAmount - Initial loan amount
+ * @param {number} annualInterestRate - Annual interest rate (as decimal)
+ * @param {number} loanDurationYears - Total loan duration in years
+ * @param {number} monthIndex - Number of elapsed months
+ * @param {number} deferralMonths - Number of initial months with no repayment
+ * @returns {number} Outstanding principal at the requested date
+ */
+export function calculateOutstandingLoanBalance(
+    borrowedAmount, annualInterestRate, loanDurationYears, monthIndex, deferralMonths = 0
+) {
+    const totalMonths = Math.max(0, loanDurationYears * 12);
+    const elapsedMonths = Math.min(Math.max(0, Math.floor(monthIndex)), totalMonths);
+    if (borrowedAmount <= 0 || totalMonths <= 0 || elapsedMonths >= totalMonths) return 0;
+    if (elapsedMonths === 0) return borrowedAmount;
+
+    const breakdown = calculateMonthlyPaymentBreakdown(
+        borrowedAmount, annualInterestRate, loanDurationYears, 0, elapsedMonths - 1, deferralMonths
+    );
+    return Math.max(0, breakdown.remainingBalance);
+}
+
+/**
  * Calculates cumulative purchase costs up to a specific month (monthly precision).
  * @param {Object} params - All calculation parameters
  * @param {number} monthIndex - Month index (0 to maxMonths-1)
@@ -151,7 +178,8 @@ export function calculateCumulativePurchaseCosts(params, monthIndex) {
         annualPropertyTax, annualPropertyTaxRate, buyHousingTax,
         coOwnershipFees = 0, annualCoOwnershipRate, coOwnershipRate,
         annualAppreciationRate, annualIncomes, incomes,
-        workCost = 0, deferralMonths = 0, noResale = false, incomeDeferralMonths = 0
+        workCost = 0, deferralMonths = 0, noResale = false, incomeDeferralMonths = 0,
+        repayLoanOnResale = false
     } = params;
     // `annualCoOwnershipRate` is the calculation API name; `coOwnershipRate`
     // is also accepted for callers using the form field name directly.
@@ -159,8 +187,16 @@ export function calculateCumulativePurchaseCosts(params, monthIndex) {
 
     const notaryFees = price * notaryRate;
     const agencyCommissionFees = price * agencyCommissionRate;
-    const initialCost = price + notaryFees + agencyCommissionFees + fileFees + workCost + contribution;
-    const borrowedAmount = Math.max(0, price + notaryFees + agencyCommissionFees + fileFees + workCost - contribution);
+    const purchaseCost = price + notaryFees + agencyCommissionFees + fileFees + workCost;
+    const borrowedAmount = Math.max(0, purchaseCost - contribution);
+    const repayLoanAtResale = !noResale && repayLoanOnResale;
+    // When the loan is settled at resale, only the cash actually paid upfront
+    // belongs in the initial cost. The financed part is paid through monthly
+    // payments and/or the final balance; including purchaseCost here as well
+    // would count that principal twice.
+    const initialCost = repayLoanAtResale
+        ? purchaseCost - borrowedAmount
+        : purchaseCost + contribution;
     const totalLoanMonths = loanDurationYears * 12;
 
     let cumulativeLoanPayments = 0;
@@ -181,9 +217,16 @@ export function calculateCumulativePurchaseCosts(params, monthIndex) {
     const cumulativeCoOwnership = geometricSeriesSum(monthlyCoOwnership, monthlyCoOwnershipRate, monthIndex);
 
     const monthlyAppreciationRate = annualAppreciationRate / 12;
-    // When the buyer chooses not to resell the property, its (appreciated) value
-    // is NOT deducted from the cumulative purchase cost
+    // Each monthIndex represents a hypothetical resale date. When requested,
+    // the outstanding principal is settled from the sale proceeds, so only the
+    // net resale value is deducted from the cumulative purchase cost.
     const propertyValue = noResale ? 0 : price * Math.pow(1 + monthlyAppreciationRate, monthIndex);
+    const outstandingLoanBalance = repayLoanAtResale
+        ? calculateOutstandingLoanBalance(
+            borrowedAmount, annualInterestRate, loanDurationYears, monthIndex, deferralMonths
+        )
+        : 0;
+    const netResaleValue = propertyValue - outstandingLoanBalance;
 
     // Additional incomes during purchase. The deferral is PER INCOME: when an
     // `incomes` array of { annualIncome, deferralMonths } is provided, each income
@@ -204,7 +247,7 @@ export function calculateCumulativePurchaseCosts(params, monthIndex) {
     }
 
     return initialCost + cumulativeLoanPayments + cumulativePropertyTax +
-           cumulativeBuyHousingTax + cumulativeCoOwnership - propertyValue - cumulativeIncomes;
+           cumulativeBuyHousingTax + cumulativeCoOwnership - netResaleValue - cumulativeIncomes;
 }
 
 /**
@@ -555,6 +598,21 @@ export function updateRateFieldsState() {
                 group.classList.toggle('disabled', inactive);
                 group.classList.toggle('hidden', inactive);
             }
+        }
+    }
+
+    // Loan repayment on resale is meaningful only when the property is resold.
+    // Clear a stale selection as well as disabling/hiding the dependent field.
+    const noResaleToggle = document.getElementById('no-resale');
+    const repayLoanToggle = document.getElementById('repay-loan-on-resale');
+    if (repayLoanToggle) {
+        const unavailable = !noResaleToggle || noResaleToggle.checked;
+        repayLoanToggle.disabled = unavailable;
+        if (unavailable) repayLoanToggle.checked = false;
+        const group = repayLoanToggle.closest('.form-group');
+        if (group) {
+            group.classList.toggle('disabled', unavailable);
+            group.classList.toggle('hidden', unavailable);
         }
     }
 
