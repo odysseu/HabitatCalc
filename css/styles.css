@@ -34,7 +34,7 @@
     --dark-even-row-color: #2a3b4d;
     --light-hover-row-color: #e3f2fd;
     --dark-hover-row-color: #3a4b5d;
-    --light-help-icon-color: #4a4a4a4a;;
+    --light-help-icon-color: #4a4a4a4a;
     --dark-help-icon-color: #ffffff47;
     /* Couleurs des graphiques */
     --graph-rent-color-light: #2584e9c6;
@@ -213,7 +213,8 @@ button {
         /* height: 100%; */
         flex-direction: row;
     }
-/* 
+
+    /* 
     .chart-container {
         flex: 1 1 45%;
         max-width: 45%;
@@ -266,6 +267,7 @@ button {
 
 
 @media (max-width: 430px) {
+
     /* TODO : take out margin for body */
     body {
         margin: none;
@@ -1157,7 +1159,7 @@ body.form-help-enabled .help-icon {
     flex: 0 0 auto;
 }
 
-.help-switch input:focus-visible + .slider {
+.help-switch input:focus-visible+.slider {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
 }
@@ -1210,6 +1212,7 @@ body.form-help-enabled .help-icon {
         transform: translateY(-50px);
         opacity: 0;
     }
+
     to {
         transform: translateY(0);
         opacity: 1;
@@ -1286,9 +1289,15 @@ body.form-help-enabled .help-icon {
 }
 
 @media (max-width: 600px) {
-    header h1 {
-        font-size: medium;
+    .sticky-header {
+        padding: min(1%, 5px);
+        padding-bottom: 20px;
     }
+
+    header h1 {
+        font-size: small;
+    }
+
 
     .help-modal-content {
         width: 95%;
