@@ -34,7 +34,7 @@
     --dark-even-row-color: #2a3b4d;
     --light-hover-row-color: #e3f2fd;
     --dark-hover-row-color: #3a4b5d;
-    --light-help-icon-color: #4a4a4a4a;;
+    --light-help-icon-color: #4a4a4a4a;
     --dark-help-icon-color: #ffffff47;
     /* Couleurs des graphiques */
     --graph-rent-color-light: #2584e9c6;
@@ -213,7 +213,8 @@ button {
         /* height: 100%; */
         flex-direction: row;
     }
-/* 
+
+    /* 
     .chart-container {
         flex: 1 1 45%;
         max-width: 45%;
@@ -266,6 +267,7 @@ button {
 
 
 @media (max-width: 430px) {
+
     /* TODO : take out margin for body */
     body {
         margin: none;
@@ -295,17 +297,152 @@ button {
     position: sticky;
     top: 0;
     z-index: 2;
-    box-shadow: 0px 3px 3px 0px var(--header-box-shadow);
-    padding: min(1%, 5px);
+    box-shadow: 0px 3px 50px 0px var(--header-box-shadow);
+    /* padding: min(1%, 5px); */
+    padding-bottom: 20px;
     display: flex;
     align-items: center;
     justify-content: space-between;
+    touch-action: pan-y;
+    transition: transform 0.2s ease;
+}
+
+.sticky-header.is-dragging {
+    cursor: grabbing;
+    user-select: none;
+    transition: none;
+}
+
+.qr-code-handle {
+    position: absolute;
+    left: 50%;
+    bottom: 3px;
+    transform: translateX(-50%);
+    max-width: 80%;
+    padding: 2px 8px;
+    overflow: hidden;
+    border: 0;
+    background-color: transparent;
+    color: var(--secondary-color);
+    font-size: 0.65rem;
+    line-height: 1.2;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    cursor: grab;
+    touch-action: none;
+}
+
+.qr-code-handle:hover,
+.qr-code-handle:focus-visible,
+.sticky-header.is-dragging .qr-code-handle {
+    color: var(--primary-color);
+}
+
+.qr-code-handle:focus-visible {
+    outline: 2px solid var(--primary-color);
+    outline-offset: 1px;
+}
+
+.sticky-header.is-dragging .qr-code-handle {
+    cursor: grabbing;
+}
+
+.qr-code-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    padding: 24px;
+    background-color: var(--bg-color);
+    color: var(--text-color);
+    text-align: center;
+    cursor: pointer;
+    outline: none;
+}
+
+.qr-code-overlay[hidden] {
+    display: none;
+}
+
+.qr-code-content {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 16px;
+    max-width: 100%;
+    pointer-events: none;
+}
+
+.qr-code-overlay.active .qr-code-content {
+    animation: slideIn 0.2s ease-out;
+}
+
+.qr-code-content h2,
+.qr-code-content p {
+    margin: 0;
+}
+
+.qr-code-content h2 {
+    color: var(--primary-color);
+    font-size: clamp(1.25rem, 4vw, 2rem);
+}
+
+.qr-code-image {
+    display: block;
+    box-sizing: border-box;
+    width: min(70vw, 45vh, 320px);
+    height: auto;
+    aspect-ratio: 1;
+    padding: 12px;
+    border: 1px solid var(--border-color);
+    border-radius: 8px;
+    background-color: var(--white);
+    object-fit: contain;
+}
+
+.qr-code-url {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+    color: var(--primary-color);
+    font-family: monospace;
+}
+
+#qr-code-close-hint {
+    color: var(--secondary-color);
+}
+
+@media (max-width: 600px) {
+    .qr-code-handle {
+        max-width: 60%;
+        font-size: 0.6rem;
+    }
+
+    .qr-code-overlay {
+        padding: 16px;
+    }
+
+    .qr-code-content {
+        gap: 12px;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .sticky-header {
+        transition: none;
+    }
+
+    .qr-code-overlay.active .qr-code-content {
+        animation: none;
+    }
 }
 
 header h1 {
     flex-grow: 0.5;
     text-align: center;
-    margin: 2px;
+    margin: 0px;
     font-size: large;
 }
 
@@ -1022,7 +1159,7 @@ body.form-help-enabled .help-icon {
     flex: 0 0 auto;
 }
 
-.help-switch input:focus-visible + .slider {
+.help-switch input:focus-visible+.slider {
     outline: 2px solid var(--primary-color);
     outline-offset: 2px;
 }
@@ -1075,6 +1212,7 @@ body.form-help-enabled .help-icon {
         transform: translateY(-50px);
         opacity: 0;
     }
+
     to {
         transform: translateY(0);
         opacity: 1;
@@ -1151,6 +1289,16 @@ body.form-help-enabled .help-icon {
 }
 
 @media (max-width: 600px) {
+    .sticky-header {
+        padding: min(1%, 5px);
+        padding-bottom: 20px;
+    }
+
+    header h1 {
+        font-size: small;
+    }
+
+
     .help-modal-content {
         width: 95%;
         padding: 5px;

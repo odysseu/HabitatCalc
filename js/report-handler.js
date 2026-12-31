@@ -112,22 +112,34 @@ export function formatIncomeDeferralDetails(incomeDetails, translations = {}) {
     if (typeof incomeDetails === 'string') return incomeDetails;
     if (!Array.isArray(incomeDetails)) return '';
 
-    const prefix = translations.choiceIncomesDetailPrefix || 'dont';
-    const after = translations.choiceIncomeDeferralAfter || 'au bout de';
-    const details = incomeDetails
+    const incomes = incomeDetails
         .map(income => ({
             annualIncome: Number(income && income.annualIncome),
             deferralMonths: Math.max(0, Math.round(Number(income && income.deferralMonths) || 0))
         }))
-        .filter(income => Number.isFinite(income.annualIncome) && income.annualIncome > 0 && income.deferralMonths > 0)
-        .map(income => {
-            const monthLabel = income.deferralMonths === 1
-                ? (translations.month || 'mois')
-                : (translations.months || 'mois');
-            return `${(income.annualIncome / 12).toFixed(2)} € ${after} ${income.deferralMonths} ${monthLabel}`;
-        });
+        .filter(income => Number.isFinite(income.annualIncome) && income.annualIncome > 0);
+    const deferredIncomes = incomes.filter(income => income.deferralMonths > 0);
+    if (deferredIncomes.length === 0) return '';
 
-    return details.length > 0 ? `${prefix} ${details.join(', ')}.` : '';
+    const getMonthLabel = income => income.deferralMonths === 1
+        ? (translations.month || 'mois')
+        : (translations.months || 'mois');
+
+    // With one income, the main cell already shows its amount: only the start
+    // date is useful, without repeating the amount after "dont"/"including".
+    if (incomes.length === 1) {
+        const income = deferredIncomes[0];
+        const from = translations.choiceIncomeDeferralFrom || 'à partir de';
+        return `${from} ${income.deferralMonths} ${getMonthLabel(income)}`;
+    }
+
+    const prefix = translations.choiceIncomesDetailPrefix || 'dont';
+    const after = translations.choiceIncomeDeferralAfter || 'au bout de';
+    const details = deferredIncomes.map(income =>
+        `${(income.annualIncome / 12).toFixed(2)} € ${after} ${income.deferralMonths} ${getMonthLabel(income)}`
+    );
+
+    return `${prefix} ${details.join(', ')}.`;
 }
 
 /**
