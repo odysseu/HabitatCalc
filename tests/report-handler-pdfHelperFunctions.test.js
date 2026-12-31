@@ -226,11 +226,12 @@ beforeAll(() => {
     );
 
     const body = mockDoc.autoTable.mock.calls[0][0].body;
-    expect(body[1]).toEqual([
+    const incomeRow = body.find(row => row[0] === 'Additional incomes during purchase');
+    expect(incomeRow).toEqual([
       'Additional incomes during purchase',
       '1000.00 €/month\nfrom 6 months'
     ]);
-    expect(body[1][1]).not.toContain('including');
+    expect(incomeRow[1]).not.toContain('including');
   });
 
   test('addRepaymentYear adds the repayment year to the PDF', () => {
