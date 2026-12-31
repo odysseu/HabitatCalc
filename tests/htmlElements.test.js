@@ -26,6 +26,9 @@ describe('Test that all id-ed elements exist in the DOM', () => {
         'language-select',
         'help-icon-button',
         'help-icon-tooltip',
+        'qr-code-handle',
+        'qr-code-overlay',
+        'qr-code-image',
 
         // Page title
         'title',

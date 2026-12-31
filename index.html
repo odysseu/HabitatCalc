@@ -29,6 +29,10 @@
             </div>
         </div>
         <h1 id="title-section" data-i18n="sectionTitle">Calculette Projet Immobilier</h1>
+        <button type="button" id="qr-code-handle" class="qr-code-handle" data-i18n="qrCodeDragHint"
+            aria-controls="qr-code-overlay" aria-haspopup="dialog" aria-expanded="false">
+            Faire glisser pour afficher le QR code du site
+        </button>
         <div class="header-right">
             <div class="help-icon-container">
                 <button id="help-icon-button" class="help-icon-button" aria-label="Help">
@@ -57,6 +61,16 @@
             </select>
         </div>
     </header>
+    <div id="qr-code-overlay" class="qr-code-overlay" role="dialog" aria-modal="true"
+        aria-labelledby="qr-code-title" aria-describedby="qr-code-close-hint" aria-hidden="true" tabindex="-1" hidden>
+        <div class="qr-code-content">
+            <h2 id="qr-code-title" data-i18n="qrCodeTitle">HabitatCalc sur votre appareil</h2>
+            <img id="qr-code-image" class="qr-code-image" src="logos/habitatcalc-qrcode.svg"
+                alt="QR code vers HabitatCalc">
+            <p class="qr-code-url">https://odysseu.github.io/HabitatCalc/</p>
+            <p id="qr-code-close-hint" data-i18n="qrCodeCloseHint">Cliquez n’importe où pour revenir à la page principale</p>
+        </div>
+    </div>
     <div class="container">
         <div class="form-chart-simulation">
             <div class="form-chart-wrapper">
@@ -244,6 +258,7 @@
     <script type="module" src="js/handle-language.js"></script>
     <script type="module" src="js/event-listeners.js"></script>
     <script type="module" src="js/help-modal.js"></script>
+    <script type="module" src="js/qr-code.js"></script>
 </body>
 
 </html>
