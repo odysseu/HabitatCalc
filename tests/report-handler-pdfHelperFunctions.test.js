@@ -199,6 +199,40 @@ beforeAll(() => {
     expect(body[2]).toEqual(['Total repayment deferral', '24 months']);
   });
 
+  test('addChoicesTable shows only the start date for one deferred income', () => {
+    addChoicesTable(
+      mockDoc,
+      {
+        reportChoices: 'Simulation choices',
+        reportValue: 'Value',
+        choiceResaleLabel: 'Resale of the property at the end',
+        choiceResaleYesDesc: 'Yes',
+        choiceResaleNoDesc: 'No',
+        choiceIncomesLabel: 'Additional incomes during purchase',
+        choiceNoIncomes: 'None',
+        choiceDeferralLabel: 'Total repayment deferral',
+        choiceIncomesDetailPrefix: 'including',
+        choiceIncomeDeferralAfter: 'after',
+        choiceIncomeDeferralFrom: 'from',
+        month: 'month',
+        months: 'months',
+      },
+      20,
+      10,
+      false,
+      1000,
+      0,
+      [{ annualIncome: 12000, deferralMonths: 6 }]
+    );
+
+    const body = mockDoc.autoTable.mock.calls[0][0].body;
+    expect(body[1]).toEqual([
+      'Additional incomes during purchase',
+      '1000.00 €/month\nfrom 6 months'
+    ]);
+    expect(body[1][1]).not.toContain('including');
+  });
+
   test('addRepaymentYear adds the repayment year to the PDF', () => {
     addRepaymentYear(mockDoc, { reportRepaymentYear: 'Repayment Year' }, 20, 10, 10);
     expect(mockDoc.text).toHaveBeenCalled();

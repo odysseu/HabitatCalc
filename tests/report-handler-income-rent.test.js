@@ -54,4 +54,20 @@ describe('Report rent series with additional income', () => {
     expect(withIncome.rent).toEqual(withoutIncome.rent);
     expect(withIncome.rent.length).toBeGreaterThanOrEqual(30);
   });
+
+  test('shows only the start date in the choices table for one deferred income', async () => {
+    document.getElementById('income-0').value = '1000';
+    document.getElementById('income-share-0').value = '100';
+    document.getElementById('deferral-0').value = '6';
+
+    await generateReport();
+
+    const incomeRow = Array.from(document.querySelectorAll('#simulation tr'))
+      .find(row => row.cells[0].textContent === translations.choiceIncomesLabel);
+    expect(incomeRow).toBeDefined();
+    const valueCell = incomeRow.cells[1];
+    expect(valueCell.textContent).toContain('1000.00');
+    expect(valueCell.querySelector('small').textContent).toBe('à partir de 6 mois');
+    expect(valueCell.textContent).not.toContain('dont');
+  });
 });
